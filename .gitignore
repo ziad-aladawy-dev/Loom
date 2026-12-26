@@ -20,3 +20,8 @@ desktop.ini
 .vscode/
 .idea/
 *.swp
+
+# generated release archives
+Loom-win32-x64.zip
+Loom-v1.0.0.7z.*
+Loom-v1.0.0-part*.zip

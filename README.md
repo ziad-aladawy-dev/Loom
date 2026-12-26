@@ -91,6 +91,90 @@ powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1            # app 
 powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1 -KeepData  # keep settings and history
 ```
 
+## Connect Google Calendar
+
+Loom connects to Google with an OAuth desktop application. Loom only requests read-only calendar access
+and the account email address; it does not add, edit, or delete Google Calendar events.
+
+### 1. Create a Google Cloud project
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and sign in.
+2. Open the project selector at the top of the page.
+3. Choose **New project**.
+4. Enter a project name, such as `Loom Calendar`, and choose **Create**.
+5. Wait for creation to finish, then select the new project in the project selector.
+
+### 2. Enable the Google Calendar API
+
+1. In Google Cloud Console, open **APIs & Services** → **Library**.
+2. Search for **Google Calendar API**.
+3. Open the result and select **Enable**.
+
+If Loom reports that the API is disabled, open **APIs & Services** → **Enabled APIs & services** and verify
+that **Google Calendar API** appears for the currently selected project.
+
+### 3. Configure the OAuth consent screen
+
+1. Open **APIs & Services** → **OAuth consent screen**.
+2. Choose **Get started** or **Create**.
+3. Enter an app name, such as `Loom`.
+4. Choose the Google account that will use Loom as the user support email and developer contact email.
+5. Select **Next**, then choose **External** for a personal account unless a Google Workspace organization
+   controls access to an internal-only app.
+6. Complete the consent-screen setup and return to the **OAuth consent screen** page.
+7. Under **Audience**, add the Google account that will connect Loom under **Test users** while the app
+   remains in Testing mode.
+
+For personal use, Testing mode is sufficient. Google may show Loom a refresh-token-expiration warning or
+require you to approve access again after testing-mode limits apply. To publish an app for other users,
+Google may require a verification review and will apply stricter requirements to sensitive or restricted scopes.
+
+### 4. Create the desktop OAuth credentials
+
+1. Open **APIs & Services** → **Credentials**.
+2. Choose **Create credentials** → **OAuth client ID**.
+3. Set **Application type** to **Desktop app**.
+4. Enter a name, such as `Loom Desktop`, and select **Create**.
+5. Copy the generated **Client ID**. Loom also accepts the optional **Client secret** when Google provides it,
+   but Loom's Desktop OAuth flow works with the loopback callback managed by the app.
+
+You do not need to manually enter a Loom redirect URL. Loom starts a temporary local callback listener on
+`127.0.0.1` and uses the returned port during sign-in.
+
+### 5. Connect Loom
+
+1. Start Loom.
+2. Open **Settings** → **Calendar**.
+3. Paste the Google OAuth **Client ID** into **OAuth client ID**.
+4. Optionally paste the **Client secret** into **OAuth client secret**.
+5. Select **Connect Google Calendar**.
+6. Approve Loom in the Google browser window.
+7. Close the browser page after the **Loom is connected** confirmation appears.
+
+Back in Loom:
+
+1. Choose a Todo list under **Target Todo list**.
+2. Choose **Look ahead** for the event window to import.
+3. Enable the calendars you want under **Calendars**.
+4. Use **Sync now** if needed.
+
+Loom refreshes imported events every five minutes and when Loom opens. Loom requests the
+`calendar.readonly` scope plus basic account email information. Imported events appear as tasks such as
+`Cal · 10:30 · Standup`.
+
+### Troubleshooting
+
+- **Access blocked / app not verified:** Loom is normally in Google Testing mode. Add your account under
+  OAuth consent screen → **Audience** → **Test users**, then try again.
+- **Calendar API has not been used or is disabled:** Enable **Google Calendar API** in the same Google Cloud
+  project, wait a minute, and use **Refresh** or reconnect in Loom.
+- **OAuth client not found:** Select the Google Cloud project used to create the credentials and verify that
+  the Client ID was copied completely.
+- **Redirect URI mismatch:** Create a credential with application type **Desktop app**. Do not create a
+  Web application credential for Loom unless you have also updated the app's callback implementation.
+- **No calendars appear:** Confirm the Google account has at least one visible calendar and reconnect if
+  necessary. Then select **Refresh** under **Settings** → **Calendar** → **Calendars**.
+
 ## Privacy
 
 - Loom's own network access is limited to features you enable, such as Google Calendar OAuth/API access.
