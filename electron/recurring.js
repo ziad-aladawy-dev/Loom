@@ -178,7 +178,7 @@ class Recurring {
       if (rule.list !== li) { rule.list = li; changed = true; }
       if (list.name && rule.listName !== list.name) { rule.listName = list.name; changed = true; }
       const items = Array.isArray(list.items) ? list.items : [];
-      const open = items.some((it) => it && !it.done && it.text === rule.text);
+      const open = items.some((it) => it && !it.done && !it.wontDo && it.text === rule.text);
       rec.lastSpawnedDate = day;
       changed = true;
       if (open) continue;

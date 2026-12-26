@@ -9,6 +9,7 @@ import {
   Calculator, Command, RocketLaunch, Ghost, Fire, Heart, Coffee, GameController, Feather, Notebook, AppWindow,
   CursorClick, Selection, PaintBrush, ListChecks, ArrowSquareOut, DownloadSimple,
   ChartBar, ArrowsClockwise, SpeakerHigh, CheckCircle, CalendarBlank, Shuffle, Repeat, RepeatOnce, Clock, WarningCircle, ArrowsDownUp, DotsSixVertical,
+  Prohibit, Minus, ArrowCounterClockwise, PencilSimple, DotsThree, CopySimple, ArrowRight,
 } from '@phosphor-icons/react';
 
 const UI = {
@@ -21,6 +22,7 @@ const UI = {
   aperture: Aperture, video: VideoCamera, todo: ListChecks, open: ArrowSquareOut, download: DownloadSimple,
   chart: ChartBar, repeat: ArrowsClockwise, sound: SpeakerHigh, done: CheckCircle, calendar: CalendarBlank,
   shuffle: Shuffle, repeatAll: Repeat, repeatOne: RepeatOnce, clock: Clock, alert: WarningCircle, sort: ArrowsDownUp, grip: DotsSixVertical,
+  wontdo: Prohibit, minus: Minus, reopen: ArrowCounterClockwise, edit: PencilSimple, more: DotsThree, duplicate: CopySimple, move: ArrowRight,
 };
 
 export function Icon({ name, size = 17, weight = 'bold', ...rest }) {

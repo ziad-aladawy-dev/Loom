@@ -2,7 +2,7 @@
 // Timer/Stopwatch pin is active — a fluid, jello-like edge bubble with smooth meniscus curves
 // flowing out of the screen edge and its boundary colored by the timer's status.
 // Hover mode: follows the cursor along the edge. Click mode: stays put, leans magnetically
-// toward the cursor, and opens Glide on click.
+// toward the cursor, and opens Loom on click.
 const pill = document.getElementById('pill');
 const fill = document.getElementById('fill');
 const bsvg = document.getElementById('bsvg');
@@ -15,7 +15,7 @@ const bripple = document.getElementById('bripple');
 const bcontent = document.getElementById('bcontent');
 const btime = document.getElementById('btime');
 const bsub = document.getElementById('bsub');
-const g = window.glide;
+const g = window.loom;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pad = (n) => String(n).padStart(2, '0');
 const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -40,7 +40,7 @@ class Spring {
 
 let edge = 'right';
 let rest = window.innerHeight / 2;
-const y = new Spring(rest, 155, 13.5);        // fluid vertical glide (bouncy liquid follow)
+const y = new Spring(rest, 155, 13.5);        // fluid vertical slide (bouncy liquid follow)
 const lean = new Spring(0, 165, 11);          // magnetic apex lean toward cursor
 const near = new Spring(0, 210, 15);          // approach wake-up
 const vis = new Spring(1, 195, 11.5);         // open/close bloom out of the edge (juicy jello overshoot)
@@ -274,7 +274,7 @@ function render(ts = performance.now()) {
     bsvg.style.display = 'block';
     bgroup.style.opacity = op.toFixed(3);
     bbody.setAttribute('d', fillPath);
-    // Flat, even surface matching Glide's own dark/light panel material (no gradient sheen)
+    // Flat, even surface matching Loom's own dark/light panel material (no gradient sheen)
     bbody.setAttribute('fill', isDark ? 'rgba(27, 27, 30, 0.94)' : 'rgba(240, 240, 244, 0.95)');
     bclipPath.setAttribute('d', fillPath);
 
@@ -470,7 +470,7 @@ if (g) {
     pinMix.v = pinMix.t = 1;
     rest = window.innerHeight / 2;
     y.v = y.t = rest;
-    // Interactive mouse preview so you can feel the hover/glide/press jello right in the browser!
+    // Interactive mouse preview so you can feel the hover/slide/press jello right in the browser!
     window.addEventListener('pointermove', (e) => {
       const dist = window.innerWidth - e.clientX;
       const dy = e.clientY - rest;

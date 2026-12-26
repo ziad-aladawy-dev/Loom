@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { app, updateSettings } from '../state';
 import { useStore } from '../../lib/store';
-import { glide } from '../../lib/bridge';
+import { loom } from '../../lib/bridge';
 import { Glass, Segmented, Tip, SNAPPY, BOUNCE } from '../ui';
 import { Icon } from '../icons';
 import { dueStatus } from '../../lib/dates';
@@ -68,7 +68,7 @@ export default function TimerTab() {
   const centis = settings.timer ? settings.timer.centis !== false : true;
   const timerPinned = !!(settings.timer && settings.timer.pinned);
   const toggleTimerPin = () => updateSettings({ timer: { ...(settings.timer || {}), pinned: !timerPinned } });
-  const cmd = (c, p) => glide.invoke('timer:cmd', c, p || {});
+  const cmd = (c, p) => loom.invoke('timer:cmd', c, p || {});
   const stopwatch = timer.mode === 'stopwatch';
   const tasks = focus.tasks || [];
   const sessions = focus.sessions || [];
@@ -83,7 +83,7 @@ export default function TimerTab() {
     const out = [];
     (todo.lists || []).forEach((l, li) => {
       (l.items || []).forEach((it) => {
-        if (!it.done) out.push({ listName: l.name, list: li, text: it.text, due: it.due || null });
+        if (!it.done && !it.wontDo) out.push({ listName: l.name, list: li, text: it.text, due: it.due || null });
       });
     });
     return out;
@@ -94,11 +94,11 @@ export default function TimerTab() {
       <FocusPicker
         focus={focus} todo={todo} openItems={openItems} query={query} setQuery={setQuery} rules={rules}
         onBack={() => { setQuery(''); setView('timer'); }}
-        onSelectTodo={async (c) => { await glide.invoke('focus:select', { listName: c.listName, list: c.list, text: c.text }); setView('timer'); }}
-        onSelectTask={async (t) => { await glide.invoke('focus:select', { id: t.id }); setView('timer'); }}
-        onClear={async () => { await glide.invoke('focus:clear'); setView('timer'); }}
+        onSelectTodo={async (c) => { await loom.invoke('focus:select', { listName: c.listName, list: c.list, text: c.text }); setView('timer'); }}
+        onSelectTask={async (t) => { await loom.invoke('focus:select', { id: t.id }); setView('timer'); }}
+        onClear={async () => { await loom.invoke('focus:clear'); setView('timer'); }}
         activeTaskId={timer.taskId}
-        onRefreshFocus={() => glide.invoke('focus:state')}
+        onRefreshFocus={() => loom.invoke('focus:state')}
       />
     );
   }
@@ -377,7 +377,7 @@ function ConfirmButton({ label, confirmLabel = 'Confirm?', onConfirm, className 
 }
 
 function FocusReport({ focus, ruleMap, expanded, setExpanded, onBack }) {
-  const clearStats = (taskId) => glide.invoke('focus:clearStats', taskId || null);
+  const clearStats = (taskId) => loom.invoke('focus:clearStats', taskId || null);
   const tasks = focus.tasks || [];
   const sessions = focus.sessions || [];
   const today = localDay();

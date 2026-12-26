@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { app, TAB_LABELS, setTab } from './state';
 import { useStore } from '../lib/store';
-import { glide, isMock } from '../lib/bridge';
+import { loom, isMock } from '../lib/bridge';
 import { clock } from '../lib/format';
 import { Segmented, Tip, Keys, useNow, Glass, SNAPPY, BOUNCE, HEIGHT } from './ui';
 import { Icon, ToolIcon, BatteryGlyph } from './icons';
@@ -81,7 +81,7 @@ function Header() {
         </span>
       )}
       <Tip content={pinned ? 'Unpin · hide to edge' : 'Pin & drag freely'}>
-        <Glass className="icon-btn" on={pinned} onClick={() => { const v = !pinned; app.set({ pinned: v }); glide.send('panel:pin', v); }} aria-label="Pin">
+        <Glass className="icon-btn" on={pinned} onClick={() => { const v = !pinned; app.set({ pinned: v }); loom.send('panel:pin', v); }} aria-label="Pin">
           <motion.span style={{ display: 'grid' }} animate={{ rotate: pinned ? -40 : 0 }} transition={BOUNCE}>
             <Icon name="pin" size={14} weight={pinned ? 'fill' : 'bold'} />
           </motion.span>
@@ -118,7 +118,7 @@ function Tools({ tools }) {
         const hint = t.action?.type === 'keys' && t.action.keys ? <><span>{t.name}</span><Keys accel={t.action.keys} /></> : <span>{t.name}</span>;
         return (
           <Tip key={t.id} content={hint} delay={260}>
-            <Glass className="tool" press={0.9} hover={1.05} onClick={() => glide.send('tool:run', t.id)} aria-label={t.name}>
+            <Glass className="tool" press={0.9} hover={1.05} onClick={() => loom.send('tool:run', t.id)} aria-label={t.name}>
               <ToolIcon name={t.icon} size={20} />
             </Glass>
           </Tip>
@@ -136,8 +136,8 @@ function NowPlaying({ media }) {
   const livePos = media.playing ? media.position + (now.getTime() - media.updated) / 1000 : media.position;
   const pos = drag != null ? drag : Math.min(media.duration || Infinity, Math.max(0, livePos));
   const pct = media.duration > 0 ? Math.min(100, (pos / media.duration) * 100) : 0;
-  const art = media.hasArt ? `glide://art/${encodeURIComponent(media.artKey)}` : null;
-  const cmd = (c, a) => glide.send('media:cmd', c, a);
+  const art = media.hasArt ? `loom://art/${encodeURIComponent(media.artKey)}` : null;
+  const cmd = (c, a) => loom.send('media:cmd', c, a);
   const toggle = () => { cmd('toggle'); app.set((s) => ({ media: s.media && { ...s.media, playing: !s.media.playing, position: pos, updated: Date.now() } })); };
   const seekTo = (sec) => { cmd('seek', sec); app.set((s) => ({ media: s.media && { ...s.media, position: sec, updated: Date.now() } })); };
   const fromEvent = (e, el) => { const r = el.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * media.duration; };

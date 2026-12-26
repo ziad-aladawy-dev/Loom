@@ -113,8 +113,9 @@ class DailyExport {
 
   _bucket(day = localDay()) {
     const days = this.store.data.days;
-    if (!days[day] || typeof days[day] !== 'object') days[day] = { completed: [], deleted: [] };
+    if (!days[day] || typeof days[day] !== 'object') days[day] = { completed: [], wontDo: [], deleted: [] };
     if (!Array.isArray(days[day].completed)) days[day].completed = [];
+    if (!Array.isArray(days[day].wontDo)) days[day].wontDo = [];
     if (!Array.isArray(days[day].deleted)) days[day].deleted = [];
     return days[day];
   }
@@ -146,8 +147,18 @@ class DailyExport {
       const before = b.completed.length;
       b.completed = b.completed.filter((x) => !(x.listName === listName && x.text === text));
       if (b.completed.length !== before) this.store.save(240);
+    } else if (ev.kind === 'wontdo') {
+      const snap = snapshotItem(listName, ev.item);
+      const idx = b.wontDo.findIndex((x) => x.listName === listName && x.text === text);
+      if (idx >= 0) b.wontDo[idx] = snap;
+      else b.wontDo.push(snap);
+      this.store.save(240);
+    } else if (ev.kind === 'unwontdo') {
+      const before = b.wontDo.length;
+      b.wontDo = b.wontDo.filter((x) => !(x.listName === listName && x.text === text));
+      if (b.wontDo.length !== before) this.store.save(240);
     } else if (ev.kind === 'deleted') {
-      const snap = snapshotItem(listName, ev.item, { wasDone: !!ev.item.done });
+      const snap = snapshotItem(listName, ev.item, { wasDone: !!ev.item.done, wasWontDo: !!ev.item.wontDo });
       b.deleted.push(snap);
       this.store.save(240);
     } else if (ev.kind === 'updated-done') {
@@ -155,6 +166,13 @@ class DailyExport {
       const idx = b.completed.findIndex((x) => x.listName === listName && x.text === oldText);
       if (idx >= 0) {
         b.completed[idx] = { ...b.completed[idx], ...snapshotItem(listName, ev.item), at: b.completed[idx].at };
+        this.store.save(240);
+      }
+    } else if (ev.kind === 'updated-wontdo') {
+      const oldText = String(ev.oldText || text).trim();
+      const idx = b.wontDo.findIndex((x) => x.listName === listName && x.text === oldText);
+      if (idx >= 0) {
+        b.wontDo[idx] = { ...b.wontDo[idx], ...snapshotItem(listName, ev.item), at: b.wontDo[idx].at };
         this.store.save(240);
       }
     }
@@ -181,18 +199,28 @@ class DailyExport {
     const weekday = DOW_LONG[dayDate.getDay()];
     const prettyDate = `${weekday}, ${MON_SHORT[dayDate.getMonth()]} ${dayDate.getDate()}, ${dayDate.getFullYear()}`;
 
-    // Gather logged completions & deletions for this day
-    const bucket = (this.store.data.days && this.store.data.days[day]) || { completed: [], deleted: [] };
+    // Gather logged completions, won't-do items & deletions for this day
+    const bucket = (this.store.data.days && this.store.data.days[day]) || { completed: [], wontDo: [], deleted: [] };
     const prevCompletedKeys = new Set();
+    const prevWontDoKeys = new Set();
     for (const [k, v] of Object.entries(this.store.data.days || {})) {
-      if (k >= day || !v || !Array.isArray(v.completed)) continue;
-      for (const c of v.completed) prevCompletedKeys.add(`${c.listName}\n${c.text}`);
+      if (k >= day || !v) continue;
+      if (Array.isArray(v.completed)) {
+        for (const c of v.completed) prevCompletedKeys.add(`${c.listName}\n${c.text}`);
+      }
+      if (Array.isArray(v.wontDo)) {
+        for (const w of v.wontDo) prevWontDoKeys.add(`${w.listName}\n${w.text}`);
+      }
     }
 
-    // Build lookup of live done items to keep notes/subtasks fresh & include any done items not yet logged
+    // Build lookup of live done & won't-do items to keep notes/subtasks fresh & include any not yet logged
     const completedMap = new Map();
     for (const c of bucket.completed || []) {
       completedMap.set(`${c.listName}\n${c.text}`, { ...c });
+    }
+    const wontDoMap = new Map();
+    for (const w of bucket.wontDo || []) {
+      wontDoMap.set(`${w.listName}\n${w.text}`, { ...w });
     }
     const overdue = [];
     const openToday = [];
@@ -213,6 +241,18 @@ class DailyExport {
             // Include live done tasks that aren't from an earlier logged day (and either undated or due <= today)
             if (!p || p.day <= day) {
               completedMap.set(key, snapshotItem(listName, it, { at: null }));
+            }
+          }
+          continue;
+        }
+        if (it.wontDo) {
+          const existing = wontDoMap.get(key);
+          if (existing) {
+            wontDoMap.set(key, { ...existing, due: it.due || existing.due, note: it.note || existing.note, subtasks: cloneSubtasks(it.subtasks).length ? cloneSubtasks(it.subtasks) : existing.subtasks });
+          } else if (!prevWontDoKeys.has(key)) {
+            const p = parseDue(it.due);
+            if (!p || p.day <= day) {
+              wontDoMap.set(key, snapshotItem(listName, it, { at: null }));
             }
           }
           continue;
@@ -245,6 +285,7 @@ class DailyExport {
     }
 
     const completed = [...completedMap.values()].sort((a, b) => (a.at || 0) - (b.at || 0));
+    const wontDo = [...wontDoMap.values()].sort((a, b) => (a.at || 0) - (b.at || 0));
     const deleted = (bucket.deleted || []).slice().sort((a, b) => (a.at || 0) - (b.at || 0));
     overdue.sort((a, b) => a.sortKey - b.sortKey);
     openToday.sort((a, b) => a.sortKey - b.sortKey);
@@ -324,6 +365,7 @@ class DailyExport {
       `exported_at: ${localIso(now)}`,
       'summary:',
       `  completed: ${completed.length}`,
+      `  wont_do: ${wontDo.length}`,
       `  open_today: ${openToday.length}`,
       `  overdue: ${overdue.length}`,
       `  deleted: ${deleted.length}`,
@@ -336,6 +378,7 @@ class DailyExport {
       '',
       '## Summary',
       `- **Completed:** ${completed.length}`,
+      `- **Won't do:** ${wontDo.length}`,
       `- **Overdue:** ${overdue.length}`,
       `- **Still open (today):** ${openToday.length}`,
       `- **Deleted today:** ${deleted.length}`,
@@ -346,6 +389,11 @@ class DailyExport {
       ...(completed.length
         ? completed.map((it) => renderTask(it, { check: '[x]', meta: [it.at ? `Completed: ${fmtClock(it.at, hour12)}` : null] }))
         : ['_No tasks completed._']),
+      '',
+      "## Won't Do",
+      ...(wontDo.length
+        ? wontDo.map((it) => renderTask(it, { check: '[-]', meta: [it.at ? `Won't do: ${fmtClock(it.at, hour12)}` : null] }))
+        : ["_No tasks marked won't do._"]),
       '',
       '## Overdue',
       ...(overdue.length
@@ -363,7 +411,7 @@ class DailyExport {
             check: '',
             strike: true,
             meta: [
-              `Was: ${it.wasDone ? 'Done' : 'Open'}`,
+              `Was: ${it.wasDone ? 'Done' : it.wasWontDo ? "Won't Do" : 'Open'}`,
               it.at ? `Deleted: ${fmtClock(it.at, hour12)}` : null,
             ],
           }))
@@ -390,6 +438,7 @@ class DailyExport {
       markdown: out.join('\n'),
       counts: {
         completed: completed.length,
+        wontDo: wontDo.length,
         overdue: overdue.length,
         openToday: openToday.length,
         deleted: deleted.length,
@@ -405,7 +454,7 @@ class DailyExport {
     const { markdown, counts } = this.buildMarkdown(day, Date.now());
     const fileName = `${day}.md`;
     const filePath = path.join(folder, fileName);
-    const tmp = filePath + '.glide.tmp';
+    const tmp = filePath + '.loom.tmp';
     fs.writeFileSync(tmp, markdown, 'utf8');
     fs.renameSync(tmp, filePath);
     if (auto) this.store.data.lastAutoExportDay = day;

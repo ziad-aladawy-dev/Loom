@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { app } from './state';
-import { glide } from '../lib/bridge';
+import { loom } from '../lib/bridge';
 import { Switch } from './ui';
 import { Select } from './Select';
 import { Icon } from './icons';
@@ -16,30 +16,30 @@ export default function CalendarSettings({ cal, todo }) {
   useEffect(() => { setCsec(c.clientSecret || ''); }, [c.clientSecret]);
   const apply = (next) => { if (next) app.set({ calendar: next }); };
   useEffect(() => {
-    glide.invoke('cal:state').then(apply).catch(() => {});
+    loom.invoke('cal:state').then(apply).catch(() => {});
     // Connected but no calendars yet (e.g. the Google Calendar API was just enabled): retry now
     // so the real Google error or the calendar list shows up without needing a reconnect.
     const cur = app.get().calendar || {};
     if (cur.connected && (!cur.calendars || cur.calendars.length === 0)) {
-      glide.invoke('cal:calendars').then(apply).catch(() => {});
+      loom.invoke('cal:calendars').then(apply).catch(() => {});
     }
   }, []);
   const saveConfig = async () => {
-    const next = await glide.invoke('cal:config', { clientId: cid, clientSecret: csec });
+    const next = await loom.invoke('cal:config', { clientId: cid, clientSecret: csec });
     apply(next);
   };
   const connect = async () => {
     setBusy(true);
     try {
-      await glide.invoke('cal:config', { clientId: cid, clientSecret: csec });
-      const r = await glide.invoke('cal:connect');
+      await loom.invoke('cal:config', { clientId: cid, clientSecret: csec });
+      const r = await loom.invoke('cal:connect');
       if (r && !r.ok && r.error) app.set({ calendar: { ...app.get().calendar, lastError: r.error, authPending: false } });
     } finally { setBusy(false); }
   };
-  const disconnect = async () => apply(await glide.invoke('cal:disconnect'));
-  const syncNow = async () => apply(await glide.invoke('cal:sync'));
-  const setOptions = async (patch) => apply(await glide.invoke('cal:set', patch));
-  const refreshCals = async () => apply(await glide.invoke('cal:calendars'));
+  const disconnect = async () => apply(await loom.invoke('cal:disconnect'));
+  const syncNow = async () => apply(await loom.invoke('cal:sync'));
+  const setOptions = async (patch) => apply(await loom.invoke('cal:set', patch));
+  const refreshCals = async () => apply(await loom.invoke('cal:calendars'));
 
   const listOptions = lists.map((l) => ({ value: l.name, label: l.name || 'List' }));
   if (c.targetList && !listOptions.some((o) => o.value === c.targetList)) {
@@ -61,7 +61,7 @@ export default function CalendarSettings({ cal, todo }) {
             <div className="row-label">Calendar website</div>
             <div className="row-sub">Open your full Google Calendar in the browser</div>
           </div>
-          <button className="pill-btn primary" onClick={() => glide.send('open:url', 'https://calendar.google.com/')}>
+          <button className="pill-btn primary" onClick={() => loom.send('open:url', 'https://calendar.google.com/')}>
             <Icon name="open" size={12} />Open
           </button>
         </div>
@@ -98,7 +98,7 @@ export default function CalendarSettings({ cal, todo }) {
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <button
             className="pill-btn primary" style={{ flex: 1, height: 32, justifyContent: 'center', borderRadius: 11 }}
-            onClick={() => glide.send('open:url', enableApiUrl)}
+            onClick={() => loom.send('open:url', enableApiUrl)}
           >
             <Icon name="globe" size={13} />Enable Google Calendar API
           </button>
@@ -116,7 +116,7 @@ export default function CalendarSettings({ cal, todo }) {
             </button>
           </div>
           <div className="sgroup-foot">
-            One-time setup: create a project in Google Cloud Console, enable the Google Calendar API, configure the OAuth consent screen, and create an OAuth client ID of type “Desktop app”. Paste the client ID here and press Connect. Glide opens Google sign-in in your browser and receives the callback on a local loopback port. Access is read-only.
+            One-time setup: create a project in Google Cloud Console, enable the Google Calendar API, configure the OAuth consent screen, and create an OAuth client ID of type “Desktop app”. Paste the client ID here and press Connect. Loom opens Google sign-in in your browser and receives the callback on a local loopback port. Access is read-only.
           </div>
         </>
       ) : (
@@ -188,7 +188,7 @@ export default function CalendarSettings({ cal, todo }) {
             )}
           </div>
           <div className="sgroup-foot">
-            Events sync every 5 minutes and when Glide opens. They appear as tasks like “Cal · 10:30 · Standup”. Cancelled or moved future events are removed; past events stay as normal tasks.
+            Events sync every 5 minutes and when Loom opens. They appear as tasks like “Cal · 10:30 · Standup”. Cancelled or moved future events are removed; past events stay as normal tasks.
           </div>
 
           <div className="sgroup-label">Account</div>

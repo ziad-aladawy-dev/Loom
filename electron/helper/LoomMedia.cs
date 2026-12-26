@@ -1,8 +1,8 @@
-// Glide helper process.
+// Loom helper process.
 //  • prints the current "now playing" session as JSON lines (WinRT SMTC)
 //  • on "boost <ms>" (stdin) keeps a DXGI desktop-duplication session alive for that long.
-//    While duplication is active, Windows composes Glide's frames promptly even when another
-//    app (Blender, a game) saturates the GPU. Doing it here keeps Glide's UI thread free.
+//    While duplication is active, Windows composes Loom's frames promptly even when another
+//    app (Blender, a game) saturates the GPU. Doing it here keeps Loom's UI thread free.
 // Built with the in-box .NET Framework compiler by scripts/build-helper.js.
 using System;
 using System.Runtime.InteropServices;
@@ -39,7 +39,7 @@ static class Program
         while ((line = Console.In.ReadLine()) != null)
         {
             line = line.Trim();
-            if (Environment.GetEnvironmentVariable("GLIDE_HELPER_TRACE") == "1") Emit("{\"cmd\":" + J(line) + "}");
+            if (Environment.GetEnvironmentVariable("LOOM_HELPER_TRACE") == "1") Emit("{\"cmd\":" + J(line) + "}");
             if (line.StartsWith("boost"))
             {
                 int ms = 1500;
@@ -290,7 +290,7 @@ static class Boost
     static readonly AutoResetEvent wake = new AutoResetEvent(false);
     static long until;
     static Thread worker;
-    static bool trace = Environment.GetEnvironmentVariable("GLIDE_HELPER_TRACE") == "1";
+    static bool trace = Environment.GetEnvironmentVariable("LOOM_HELPER_TRACE") == "1";
 
     // Device creation can take seconds on a busy GPU, so do it once, up front, and keep it.
     static object device;

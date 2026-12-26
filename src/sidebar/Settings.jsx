@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { app, ACCENTS, TAB_LABELS, updateSettings } from './state';
 import { useStore } from '../lib/store';
-import { glide } from '../lib/bridge';
+import { loom } from '../lib/bridge';
 import { Switch, Slider, Segmented, Recorder, Keys, Glass, SNAPPY, BOUNCE } from './ui';
 import { Icon, ToolIcon, TOOL_ICONS } from './icons';
 import { Select } from './Select';
@@ -134,7 +134,7 @@ export default memo(function Settings() {
                   <Row col label="Width" value={`${s.width} pt`}>
                     <Slider value={s.width} min={280} max={420} step={4} onCommit={(v) => set({ width: v })} />
                   </Row>
-                  <Row label="Open with" sub={hover ? 'Resting at the edge opens Glide' : 'Click the pill at the edge'}>
+                  <Row label="Open with" sub={hover ? 'Resting at the edge opens Loom' : 'Click the pill at the edge'}>
                     <Segmented small value={hover ? 'hover' : 'click'} onChange={(v) => set({ openOn: v })} options={[{ id: 'click', label: 'Click' }, { id: 'hover', label: 'Hover' }]} />
                   </Row>
                   {hover && (
@@ -154,17 +154,17 @@ export default memo(function Settings() {
 
                 <Label>System</Label>
                 <Group>
-                  <Row label="Launch at login" sub={packaged ? 'Glide starts quietly with Windows' : 'Available in the installed app'}><Switch on={s.launchAtLogin} onChange={(v) => set({ launchAtLogin: v })} /></Row>
-                  <Row label="Hide from screen captures" sub="Keeps Glide out of screenshots and recordings"><Switch on={s.hideFromCapture} onChange={(v) => set({ hideFromCapture: v })} /></Row>
-                  <Row label="Restart Glide" click onClick={() => glide.send('app:relaunch')}><Icon name="restart" size={16} className="chev" /></Row>
-                  <Row label="Quit Glide" click onClick={() => glide.send('app:quit')}><Icon name="power" size={16} style={{ color: '#ff6b5e' }} /></Row>
+                  <Row label="Launch at login" sub={packaged ? 'Loom starts quietly with Windows' : 'Available in the installed app'}><Switch on={s.launchAtLogin} onChange={(v) => set({ launchAtLogin: v })} /></Row>
+                  <Row label="Hide from screen captures" sub="Keeps Loom out of screenshots and recordings"><Switch on={s.hideFromCapture} onChange={(v) => set({ hideFromCapture: v })} /></Row>
+                  <Row label="Restart Loom" click onClick={() => loom.send('app:relaunch')}><Icon name="restart" size={16} className="chev" /></Row>
+                  <Row label="Quit Loom" click onClick={() => loom.send('app:quit')}><Icon name="power" size={16} style={{ color: '#ff6b5e' }} /></Row>
                 </Group>
 
                 <div className="sgroup" style={{ marginTop: 22 }}>
                   <div className="about">
                     <img className="app-mark" src="./icon.png" alt="" />
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 15, letterSpacing: '-0.015em' }}>Glide</div>
+                      <div style={{ fontWeight: 600, fontSize: 15, letterSpacing: '-0.015em' }}>Loom</div>
                       <div style={{ color: 'var(--text-3)', fontSize: 11, marginTop: 3 }}>Version {version}</div>
                     </div>
                   </div>
@@ -249,7 +249,7 @@ export default memo(function Settings() {
 
                 <Label>Shortcuts</Label>
                 <Group>
-                  <HotkeyRow label="Show or hide Glide" k="toggle" s={s} status={hotkeys.toggle} set={set} />
+                  <HotkeyRow label="Show or hide Loom" k="toggle" s={s} status={hotkeys.toggle} set={set} />
                   <HotkeyRow label="Search clipboard" k="clipboard" s={s} status={hotkeys.clipboard} set={set} />
                   <HotkeyRow label="Open Todo" k="todo" s={s} status={hotkeys.todo} set={set} />
                 </Group>
@@ -275,7 +275,7 @@ export default memo(function Settings() {
                       {confirmClear ? (
                         <motion.div key="c" style={{ display: 'flex' }} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={SNAPPY}>
                           <button className="pill-btn" onClick={() => setConfirmClear(false)}>Cancel</button>
-                          <button className="pill-btn danger" style={{ color: '#ff6b5e' }} onClick={() => { glide.send('clip:clear'); setConfirmClear(false); }}>Clear</button>
+                          <button className="pill-btn danger" style={{ color: '#ff6b5e' }} onClick={() => { loom.send('clip:clear'); setConfirmClear(false); }}>Clear</button>
                         </motion.div>
                       ) : (
                         <motion.button key="b" className="pill-btn danger" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={SNAPPY} onClick={() => setConfirmClear(true)}>Clear…</motion.button>
@@ -426,23 +426,23 @@ function DailyExportSettings({ s, set }) {
   const [info, setInfo] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const refreshInfo = () => { glide.invoke('todo:exportInfo').then((r) => r && setInfo(r)).catch(() => {}); };
+  const refreshInfo = () => { loom.invoke('todo:exportInfo').then((r) => r && setInfo(r)).catch(() => {}); };
   useEffect(() => { refreshInfo(); }, [cfg.folder]);
 
   const patch = (p) => set({ dailyExport: { ...cfg, ...p } });
   const chooseFolder = async () => {
-    const f = await glide.invoke('pick:folder');
+    const f = await loom.invoke('pick:folder');
     if (f) patch({ folder: f });
   };
   const runNow = async () => {
     setBusy(true);
     try {
-      await glide.invoke('todo:exportDay');
+      await loom.invoke('todo:exportDay');
       refreshInfo();
     } finally { setBusy(false); }
   };
 
-  const effectiveFolder = cfg.folder || (info && info.defaultFolder) || 'Documents\\Glide Daily Logs';
+  const effectiveFolder = cfg.folder || (info && info.defaultFolder) || 'Documents\\Loom Daily Logs';
   const last = info && info.lastExport;
 
   return (
@@ -457,7 +457,7 @@ function DailyExportSettings({ s, set }) {
           </div>
           <div className="daily-folder-acts">
             <button className="pill-btn primary" onClick={chooseFolder}><Icon name="folder" size={12} />Choose…</button>
-            <button className="pill-btn" onClick={() => glide.send('open:path', effectiveFolder)}><Icon name="open" size={12} />Open</button>
+            <button className="pill-btn" onClick={() => loom.send('open:path', effectiveFolder)}><Icon name="open" size={12} />Open</button>
             {cfg.folder && <button className="pill-btn" onClick={() => patch({ folder: '' })}>Reset</button>}
           </div>
         </Row>
@@ -523,7 +523,7 @@ function FocusSettings({ focus }) {
       <Label>Recurring tasks</Label>
       <Group>
         <Row label="Manage schedules in Todo" sub="Open the Todo tab and press the repeat button to add, edit or remove recurring tasks">
-          <button className="pill-btn primary" onClick={() => { app.set({ view: 'home', tab: 'notes' }); glide.send('panel:tab', 'notes'); }}>Open Todo</button>
+          <button className="pill-btn primary" onClick={() => { app.set({ view: 'home', tab: 'notes' }); loom.send('panel:tab', 'notes'); }}>Open Todo</button>
         </Row>
       </Group>
       <Foot>Recurring occurrences appear in your Todo list once per due day. Focus time adds up under the same task across days, and the selected focus task stays remembered when tomorrow's occurrence arrives.</Foot>
@@ -576,7 +576,7 @@ function PathField({ value, placeholder, pick, onChange }) {
   return (
     <div style={{ display: 'flex', gap: 6 }}>
       <input className="field" value={v} placeholder={placeholder} spellCheck={false} onChange={(e) => setV(e.target.value)} onBlur={() => v !== value && onChange(v)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-      <Glass className="pill-btn" style={{ height: 34, flex: 'none', borderRadius: 10 }} onClick={async () => { const p = await glide.invoke(pick); if (p) { setV(p); onChange(p); } }}>Choose…</Glass>
+      <Glass className="pill-btn" style={{ height: 34, flex: 'none', borderRadius: 10 }} onClick={async () => { const p = await loom.invoke(pick); if (p) { setV(p); onChange(p); } }}>Choose…</Glass>
     </div>
   );
 }

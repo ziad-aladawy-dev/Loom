@@ -40,7 +40,7 @@ class Media {
     this.stopped = false;
     // Prefer the tiny compiled helper (~25 MB, also does the presentation boost);
     // fall back to Windows PowerShell (~85 MB, media only).
-    const exe = path.join(__dirname, 'helper', 'glide-media.exe').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+    const exe = path.join(__dirname, 'helper', 'loom-media.exe').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
     if (fs.existsSync(exe) && !this.useScript) {
       this.proc = spawn(exe, this.mediaOn === false ? ['--no-media'] : [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
       this.proc.stdin.on('error', () => {});

@@ -83,7 +83,7 @@ const DEFAULT_SETTINGS = {
     sharpshotExe: '', // optional: path to SharpShot Studio.exe (Settings → Captures)
   },
   dailyExport: {
-    folder: '', // empty = Documents\Glide Daily Logs
+    folder: '', // empty = Documents\Loom Daily Logs
     auto: false,
     time: '23:00',
   },

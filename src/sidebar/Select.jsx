@@ -4,10 +4,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Icon } from './icons';
 import { app } from './state';
 import { useStore } from '../lib/store';
-import { glide } from '../lib/bridge';
+import { loom } from '../lib/bridge';
 
 /**
- * Styled dropdown that matches Glide's glass instead of native OS menus.
+ * Styled dropdown that matches Loom's glass instead of native OS menus.
  * options: [{ value, label, icon?, hint? }]. Opens in a portal so scrolling panels never clip it.
  */
 export function Select({ value, onChange, options = [], className = '', placeholder = 'Select', disabled, ariaLabel, menuWidth, size = 'md' }) {
@@ -50,8 +50,8 @@ export function Select({ value, onChange, options = [], className = '', placehol
   // and the menu closes with the panel so reopening never shows a stale popup.
   useEffect(() => {
     if (!open) return undefined;
-    glide.send('panel:popup', true);
-    return () => glide.send('panel:popup', false);
+    loom.send('panel:popup', true);
+    return () => loom.send('panel:popup', false);
   }, [open]);
   useEffect(() => {
     if (!panelOpen) setOpen(false);

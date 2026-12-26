@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-contextBridge.exposeInMainWorld('glide', {
+contextBridge.exposeInMainWorld('loom', {
   invoke: (ch, ...args) => ipcRenderer.invoke(ch, ...args),
   send: (ch, ...args) => ipcRenderer.send(ch, ...args),
   on: (ch, cb) => {

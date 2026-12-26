@@ -104,9 +104,9 @@ export function formatShortDate(p, nowDate) {
 /**
  * Evaluate a task's deadline relative to `now`.
  * Returns { state, label, full, diffDays, sortKey }
- * state: 'none' | 'done' | 'overdue' | 'today' | 'soon' | 'upcoming'
+ * state: 'none' | 'done' | 'wontdo' | 'overdue' | 'today' | 'soon' | 'upcoming'
  */
-export function dueStatus(due, now = Date.now(), { done = false, hour12 = false } = {}) {
+export function dueStatus(due, now = Date.now(), { done = false, wontDo = false, hour12 = false } = {}) {
   const p = parseDue(due);
   if (!p) return { state: 'none', label: '', full: '', diffDays: Infinity, sortKey: Infinity, hasTime: false };
 
@@ -122,9 +122,9 @@ export function dueStatus(due, now = Date.now(), { done = false, hour12 = false 
   // (after timed items on that same day, or by day for past/future days).
   const sortKey = p.hasTime ? p.timestamp : p.dayStartMs + DAY_MS - 1000;
 
-  if (done) {
+  if (done || wontDo) {
     const base = diffDays === 0 ? 'Today' : diffDays === 1 ? 'Tomorrow' : diffDays === -1 ? 'Yesterday' : shortDate;
-    return { state: 'done', label: timeStr ? `${base} · ${timeStr}` : base, full, diffDays, sortKey, hasTime: p.hasTime };
+    return { state: wontDo && !done ? 'wontdo' : 'done', label: timeStr ? `${base} · ${timeStr}` : base, full, diffDays, sortKey, hasTime: p.hasTime };
   }
 
   const isOverdue = p.hasTime ? p.timestamp < nowMs : diffDays < 0;

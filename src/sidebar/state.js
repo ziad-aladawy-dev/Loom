@@ -1,4 +1,4 @@
-import { glide } from '../lib/bridge';
+import { loom } from '../lib/bridge';
 import { playSoundFile, preloadSound } from '../lib/sounds';
 import { createStore } from '../lib/store';
 
@@ -45,7 +45,7 @@ export const app = createStore({
   packaged: false,
 });
 
-if (typeof window !== 'undefined') window.__glide = app;
+if (typeof window !== 'undefined') window.__loom = app;
 
 let toastTimer = null;
 export function toast(text, icon = 'check') {
@@ -56,17 +56,17 @@ export function toast(text, icon = 'check') {
 
 export function setTab(tab) {
   app.set({ tab });
-  glide.send('panel:tab', tab);
+  loom.send('panel:tab', tab);
 }
 
 export async function updateSettings(patch) {
   app.set((s) => ({ settings: { ...s.settings, ...patch } }));
-  const next = await glide.invoke('settings:set', patch);
+  const next = await loom.invoke('settings:set', patch);
   if (next) app.set({ settings: next });
 }
 
 export async function boot() {
-  const init = await glide.invoke('init');
+  const init = await loom.invoke('init');
   const enabledTabs = (init.settings.tabs || []).filter((t) => t.on).map((t) => t.id);
   app.set({
     ready: true,
@@ -103,31 +103,31 @@ export async function boot() {
       app.set({ open: false, fast: !!p.fast, pinned: false, dragIn: false });
     }
   };
-  glide.on('panel', onPanel);
+  loom.on('panel', onPanel);
   if (init.panel && init.panel.open) onPanel(init.panel);
-  glide.on('geometry', (geo) => app.set({ geo }));
-  glide.on('settings', (settings) => { app.set({ settings }); preloadTimerSounds(); });
-  glide.on('clip', (clip) => app.set({ clip }));
-  glide.on('captures', (captures) => app.set({ captures }));
-  glide.on('shelf', (shelf) => app.set({ shelf }));
-  glide.on('todo', (todo) => app.set({ todo }));
-  glide.on('notes', (notes) => app.set({ notes }));
-  glide.on('focus', (focus) => app.set({ focus }));
-  glide.on('recurring', (recurring) => app.set({ recurring }));
-  glide.on('calendar', (calendar) => app.set({ calendar }));
+  loom.on('geometry', (geo) => app.set({ geo }));
+  loom.on('settings', (settings) => { app.set({ settings }); preloadTimerSounds(); });
+  loom.on('clip', (clip) => app.set({ clip }));
+  loom.on('captures', (captures) => app.set({ captures }));
+  loom.on('shelf', (shelf) => app.set({ shelf }));
+  loom.on('todo', (todo) => app.set({ todo }));
+  loom.on('notes', (notes) => app.set({ notes }));
+  loom.on('focus', (focus) => app.set({ focus }));
+  loom.on('recurring', (recurring) => app.set({ recurring }));
+  loom.on('calendar', (calendar) => app.set({ calendar }));
   const preloadTimerSounds = () => {
     const snd = (app.get().settings && app.get().settings.timer && app.get().settings.timer.sounds) || {};
     if (snd.enabled === false) return;
     ['focusDone', 'breakDone', 'stopwatchDone', 'chimeSound'].forEach((k) => { if (snd[k] && snd[k] !== 'none') preloadSound(snd[k]); });
   };
   preloadTimerSounds();
-  glide.on('timer', (timer) => app.set({ timer }));
-  glide.on('sound:play', (p) => { if (p && p.file) playSoundFile(p.file, p.volume); });
-  glide.on('media', (media) => app.set({ media }));
-  glide.on('hotkeys', (hotkeys) => app.set({ hotkeys }));
-  glide.on('theme', (dark) => app.set({ dark }));
-  glide.on('backdrop', (b) => app.set({ backdrop: b }));
-  glide.on('toast', (t) => toast(t.text, t.icon));
-  glide.on('drag-out', (v) => app.set({ dragOut: v }));
-  glide.on('open-settings', () => app.set({ view: 'settings' }));
+  loom.on('timer', (timer) => app.set({ timer }));
+  loom.on('sound:play', (p) => { if (p && p.file) playSoundFile(p.file, p.volume); });
+  loom.on('media', (media) => app.set({ media }));
+  loom.on('hotkeys', (hotkeys) => app.set({ hotkeys }));
+  loom.on('theme', (dark) => app.set({ dark }));
+  loom.on('backdrop', (b) => app.set({ backdrop: b }));
+  loom.on('toast', (t) => toast(t.text, t.icon));
+  loom.on('drag-out', (v) => app.set({ dragOut: v }));
+  loom.on('open-settings', () => app.set({ view: 'settings' }));
 }

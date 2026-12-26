@@ -3,7 +3,7 @@
 export async function blurSnapshot(url, { radius = 15, saturate = 1.9, brightness = 1.03 } = {}) {
   const img = await new Promise((res, rej) => {
     const i = new Image();
-    i.crossOrigin = 'anonymous'; // served with CORS from another glide:// host — keeps the canvas exportable
+    i.crossOrigin = 'anonymous'; // served with CORS from another loom:// host — keeps the canvas exportable
     i.onload = () => res(i);
     i.onerror = rej;
     i.src = url;

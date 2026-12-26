@@ -320,7 +320,7 @@ class Calendar {
       if (needText) {
         const op = {
           kind: 'edit', list: found.idx, listName: found.listName, itemIndex: found.itemIndex,
-          text: rec.text, done: !!found.it.done, newText: wantText,
+          text: rec.text, done: !!found.it.done, wontDo: !!found.it.wontDo, newText: wantText,
         };
         if (needDue) op.due = wantDue;
         if (this.addOp(op) !== false) {
@@ -334,7 +334,7 @@ class Calendar {
       } else if (needDue) {
         const op = {
           kind: 'set-due', list: found.idx, listName: found.listName, itemIndex: found.itemIndex,
-          text: found.it.text, done: !!found.it.done, due: wantDue,
+          text: found.it.text, done: !!found.it.done, wontDo: !!found.it.wontDo, due: wantDue,
         };
         if (this.addOp(op) !== false) {
           if (title) rec.title = title;
@@ -559,7 +559,7 @@ class Calendar {
           const code = u.searchParams.get('code');
           const st = u.searchParams.get('state');
           res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-          res.end(`<!doctype html><meta charset="utf-8"><title>Glide</title><body style="font:15px system-ui;background:#17171a;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2 style="font-weight:600">${err ? 'Sign-in was cancelled' : 'Glide is connected'}</h2><p style="color:#999">You can close this tab and return to Glide.</p></div></body>`);
+          res.end(`<!doctype html><meta charset="utf-8"><title>Loom</title><body style="font:15px system-ui;background:#17171a;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2 style="font-weight:600">${err ? 'Sign-in was cancelled' : 'Loom is connected'}</h2><p style="color:#999">You can close this tab and return to Loom.</p></div></body>`);
           try { server.close(); } catch { /* */ }
           if (err) codeReject(new Error(err === 'access_denied' ? 'Google sign-in was cancelled' : err));
           else if (!code) codeReject(new Error('Google did not return a code'));
@@ -768,9 +768,9 @@ class Calendar {
             }
             const op = moving
               ? { kind: 'move', listName: found.listName, targetList: list.name, itemIndex: found.itemIndex,
-                text: rec.text, done: !!found.it.done, newText: want.text, ...(needDue ? { due: want.due } : {}) }
+                text: rec.text, done: !!found.it.done, wontDo: !!found.it.wontDo, newText: want.text, ...(needDue ? { due: want.due } : {}) }
               : { kind: 'edit', list: found.idx, listName: found.listName, itemIndex: found.itemIndex,
-                text: rec.text, done: !!found.it.done, newText: want.text, ...(needDue ? { due: want.due } : {}) };
+                text: rec.text, done: !!found.it.done, wontDo: !!found.it.wontDo, newText: want.text, ...(needDue ? { due: want.due } : {}) };
             try {
               if (this.addOp(op) === false) {
                 nextImported.push({ ...rec, startMs: want.startMs, allDay: want.allDay, title: want.title });
@@ -785,7 +785,7 @@ class Calendar {
             try {
               this.addOp({
                 kind: 'set-due', list: found.idx, listName: found.listName, itemIndex: found.itemIndex,
-                text: found.it.text, done: !!found.it.done, due: want.due,
+                text: found.it.text, done: !!found.it.done, wontDo: !!found.it.wontDo, due: want.due,
               });
             } catch (e) { this.log('calendar due update', e && e.message); }
           }
@@ -794,7 +794,7 @@ class Calendar {
             try {
               this.addOp({
                 kind: 'set-details', list: refreshed.idx, listName: refreshed.listName, itemIndex: refreshed.itemIndex,
-                text: refreshed.it.text, done: !!refreshed.it.done, note: want.note,
+                text: refreshed.it.text, done: !!refreshed.it.done, wontDo: !!refreshed.it.wontDo, note: want.note,
               });
             } catch (e) { this.log('calendar note update', e && e.message); }
           }
@@ -805,7 +805,7 @@ class Calendar {
           // Past events stay behind as normal Todo items.
           continue;
         }
-        if (found && !found.it.done) {
+        if (found && !found.it.done && !found.it.wontDo) {
           try {
             if (this.addOp({ kind: 'delete', list: found.idx, listName: found.listName, text: rec.text, done: false }) === false) {
               nextImported.push(rec);

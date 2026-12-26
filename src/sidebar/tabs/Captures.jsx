@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { app, updateSettings } from '../state';
 import { useStore } from '../../lib/store';
-import { glide, isMock } from '../../lib/bridge';
+import { loom, isMock } from '../../lib/bridge';
 import { ago, dayLabel } from '../../lib/format';
 import { SNAPPY } from '../ui';
 import { Icon } from '../icons';
@@ -29,9 +29,9 @@ export default function CapturesTab() {
       <div className="empty">
         <div className="empty-icon gl"><Icon name="aperture" size={24} /></div>
         <h3>SharpShot library not found</h3>
-        <p>Glide shows SharpShot Studio captures here. You can point it at any folder instead.</p>
+        <p>Loom shows SharpShot Studio captures here. You can point it at any folder instead.</p>
         <motion.button className="pill-btn primary" style={{ marginTop: 8 }} whileTap={{ scale: 0.92 }} transition={SNAPPY} onClick={async () => {
-          const folder = await glide.invoke('pick:folder');
+          const folder = await loom.invoke('pick:folder');
           if (folder) updateSettings({ captures: { ...app.get().settings.captures, source: 'folder', folder } });
         }}>Choose folder</motion.button>
       </div>
@@ -65,7 +65,7 @@ function Cap({ it, i }) {
   const [dur, setDur] = useState(null);
   const t = useRef(null);
   const clickT = useRef(null);
-  const src = isMock ? null : `glide://thumb/${it.id}`;
+  const src = isMock ? null : `loom://thumb/${it.id}`;
   useEffect(() => () => { clearTimeout(t.current); clearTimeout(clickT.current); }, []);
   const mockBg = isMock ? { background: `linear-gradient(${(i * 47) % 360}deg, hsl(${(i * 53) % 360} 60% 55%), hsl(${(i * 53 + 60) % 360} 60% 32%))` } : undefined;
   return (
@@ -76,20 +76,20 @@ function Cap({ it, i }) {
       transition={{ type: 'spring', stiffness: 380, damping: 26, delay: Math.min(i, 8) * 0.02 }}
       onPointerEnter={() => { if (it.kind === 'video') t.current = setTimeout(() => setPreview(true), 350); }}
       onPointerLeave={() => { clearTimeout(t.current); setPreview(false); }}
-      onClick={() => { clearTimeout(clickT.current); clickT.current = setTimeout(() => glide.send('cap:copy', it.id), 220); }}
-      onDoubleClick={() => { clearTimeout(clickT.current); glide.send('cap:open', it.id); }}
+      onClick={() => { clearTimeout(clickT.current); clickT.current = setTimeout(() => loom.send('cap:copy', it.id), 220); }}
+      onDoubleClick={() => { clearTimeout(clickT.current); loom.send('cap:open', it.id); }}
       draggable
-      onDragStart={(e) => { e.preventDefault(); clearTimeout(clickT.current); glide.send('drag:start', { kind: 'capture', id: it.id }); }}
+      onDragStart={(e) => { e.preventDefault(); clearTimeout(clickT.current); loom.send('drag:start', { kind: 'capture', id: it.id }); }}
       title={`${it.name}\n${ago(it.at)} · click to copy · double-click to open · drag into any app`}
     >
       {!loaded && !failed && !isMock && <div className="cap-skel" />}
       {src && !failed && <img src={src} alt="" loading="lazy" decoding="async" style={{ opacity: loaded ? 1 : 0, transition: 'opacity .35s' }} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
       {failed && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--text-3)' }}><Icon name="imageBroken" size={18} /></div>}
-      {preview && <video src={`glide://file/?p=${encodeURIComponent(it.path)}`} muted autoPlay loop playsInline onLoadedMetadata={(e) => setDur(e.currentTarget.duration)} />}
+      {preview && <video src={`loom://file/?p=${encodeURIComponent(it.path)}`} muted autoPlay loop playsInline onLoadedMetadata={(e) => setDur(e.currentTarget.duration)} />}
       {it.kind === 'video' && <span className="cap-badge"><Icon name="play" size={9} weight="fill" />{dur ? fmtDur(dur) : 'Video'}</span>}
       <div className="acts" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-        <button className="act" title="Copy" onClick={() => glide.send('cap:copy', it.id)}><Icon name="copy" size={13} /></button>
-        <button className="act" title="Show in folder" onClick={() => glide.send('cap:reveal', it.id)}><Icon name="folderOpen" size={13} /></button>
+        <button className="act" title="Copy" onClick={() => loom.send('cap:copy', it.id)}><Icon name="copy" size={13} /></button>
+        <button className="act" title="Show in folder" onClick={() => loom.send('cap:reveal', it.id)}><Icon name="folderOpen" size={13} /></button>
       </div>
     </motion.div>
   );

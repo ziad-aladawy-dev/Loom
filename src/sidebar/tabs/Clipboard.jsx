@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { app } from '../state';
 import { useStore } from '../../lib/store';
-import { glide } from '../../lib/bridge';
+import { loom } from '../../lib/bridge';
 import { ago, basename, hostOf } from '../../lib/format';
 import { Glass, SNAPPY } from '../ui';
 import { Icon } from '../icons';
@@ -50,7 +50,7 @@ export default function ClipboardTab() {
   const recent = (grouped ? list.filter((x) => !x.pinned) : list).slice(0, limit);
   const flat = [...pinned, ...recent];
 
-  const act = (it, copyOnly) => glide.send(copyOnly || !pasteOnClick ? 'clip:copy' : 'clip:paste', it.id);
+  const act = (it, copyOnly) => loom.send(copyOnly || !pasteOnClick ? 'clip:copy' : 'clip:paste', it.id);
 
   const onKeyDown = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(flat.length - 1, s + 1)); }
@@ -123,13 +123,13 @@ function Empty({ searching }) {
 }
 
 function Lead({ it }) {
-  if (it.type === 'image') return <span className="lead"><img className="thumb" src={`glide://clip/${it.id}`} alt="" /></span>;
+  if (it.type === 'image') return <span className="lead"><img className="thumb" src={`loom://clip/${it.id}`} alt="" /></span>;
   if (it.type === 'color') return <span className="lead swatch" style={{ background: it.text.trim() }} />;
-  if (it.type === 'files') return <span className="lead bare"><img className="app" src={`glide://icon/?p=${encodeURIComponent(it.files[0])}`} alt="" /></span>;
+  if (it.type === 'files') return <span className="lead bare"><img className="app" src={`loom://icon/?p=${encodeURIComponent(it.files[0])}`} alt="" /></span>;
   if (it.type === 'link') return <span className="lead"><Icon name="globe" size={17} /></span>;
   if (it.type === 'email') return <span className="lead"><Icon name="mail" size={17} /></span>;
   if (it.type === 'path') return <span className="lead"><Icon name="folder" size={17} /></span>;
-  if (it.source?.exe) return <span className="lead bare"><img className="app" src={`glide://icon/?p=${encodeURIComponent(it.source.exe)}`} alt="" onError={(e) => { e.currentTarget.replaceWith(Object.assign(document.createElement('span'), { textContent: '' })); }} /></span>;
+  if (it.source?.exe) return <span className="lead bare"><img className="app" src={`loom://icon/?p=${encodeURIComponent(it.source.exe)}`} alt="" onError={(e) => { e.currentTarget.replaceWith(Object.assign(document.createElement('span'), { textContent: '' })); }} /></span>;
   return <span className="lead"><Icon name={it.type === 'code' ? 'code' : 'text'} size={17} /></span>;
 }
 
@@ -164,7 +164,7 @@ function Item({ it, idx, sel, onAct }) {
       whileTap={{ scale: 0.98 }}
       onClick={(e) => onAct(it, e.shiftKey)}
       draggable={draggable}
-      onDragStart={(e) => { e.preventDefault(); glide.send('drag:start', { kind: 'clip', id: it.id }); }}
+      onDragStart={(e) => { e.preventDefault(); loom.send('drag:start', { kind: 'clip', id: it.id }); }}
     >
       <Lead it={it} />
       <div className="body">
@@ -177,11 +177,11 @@ function Item({ it, idx, sel, onAct }) {
         </div>
       </div>
       <div className="acts" onClick={(e) => e.stopPropagation()}>
-        <button className="act" title="Copy" onClick={() => glide.send('clip:copy', it.id)}><Icon name="copy" size={14} /></button>
-        {it.type === 'link' && <button className="act" title="Open link" onClick={() => glide.send('open:url', it.text.trim())}><Icon name="external" size={14} /></button>}
-        {it.type === 'image' && <button className="act" title="Save to Downloads" onClick={() => glide.send('clip:save', it.id)}><Icon name="download" size={14} /></button>}
-        <button className={'act' + (it.pinned ? ' on' : '')} title={it.pinned ? 'Unpin' : 'Pin'} onClick={() => glide.send('clip:pin', it.id)}><Icon name={it.pinned ? 'unpin' : 'pin'} size={14} /></button>
-        <button className="act danger" title="Delete" onClick={() => glide.send('clip:remove', it.id)}><Icon name="trash" size={14} /></button>
+        <button className="act" title="Copy" onClick={() => loom.send('clip:copy', it.id)}><Icon name="copy" size={14} /></button>
+        {it.type === 'link' && <button className="act" title="Open link" onClick={() => loom.send('open:url', it.text.trim())}><Icon name="external" size={14} /></button>}
+        {it.type === 'image' && <button className="act" title="Save to Downloads" onClick={() => loom.send('clip:save', it.id)}><Icon name="download" size={14} /></button>}
+        <button className={'act' + (it.pinned ? ' on' : '')} title={it.pinned ? 'Unpin' : 'Pin'} onClick={() => loom.send('clip:pin', it.id)}><Icon name={it.pinned ? 'unpin' : 'pin'} size={14} /></button>
+        <button className="act danger" title="Delete" onClick={() => loom.send('clip:remove', it.id)}><Icon name="trash" size={14} /></button>
       </div>
     </motion.div>
   );

@@ -1,4 +1,4 @@
-// Compiles electron/helper/GlideMedia.cs with the .NET Framework compiler that ships with Windows.
+// Compiles electron/helper/LoomMedia.cs with the .NET Framework compiler that ships with Windows.
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -21,11 +21,11 @@ const facadeDir = fs.existsSync(facades)
   ? fs.readdirSync(facades).filter((d) => /^v4\.\d/.test(d)).sort().reverse().map((d) => path.join(facades, d, 'Facades')).find((f) => fs.existsSync(path.join(f, 'System.Runtime.dll')))
   : null;
 
-const out = path.join(__dirname, '..', 'electron', 'helper', 'glide-media.exe');
+const out = path.join(__dirname, '..', 'electron', 'helper', 'loom-media.exe');
 const refs = [...winmds, path.join(fw, 'System.Runtime.WindowsRuntime.dll')];
 if (facadeDir) refs.push(path.join(facadeDir, 'System.Runtime.dll'));
 else refs.push(path.join(fw, 'System.Runtime.dll'));
 
-const args = ['/nologo', '/optimize+', '/target:exe', '/platform:anycpu', `/out:${out}`, ...refs.map((r) => `/r:${r}`), path.join(__dirname, '..', 'electron', 'helper', 'GlideMedia.cs')];
+const args = ['/nologo', '/optimize+', '/target:exe', '/platform:anycpu', `/out:${out}`, ...refs.map((r) => `/r:${r}`), path.join(__dirname, '..', 'electron', 'helper', 'LoomMedia.cs')];
 console.log(execFileSync(csc, args, { encoding: 'utf8' }));
 console.log('built', out, fs.statSync(out).size, 'bytes');

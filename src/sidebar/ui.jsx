@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, forwardRef } from 'react'
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useMotionValue, useTransform, animate } from 'motion/react';
 import { prettyKeys } from '../lib/format';
-import { glide } from '../lib/bridge';
+import { loom } from '../lib/bridge';
 import { useStore } from '../lib/store';
 import { app } from './state';
 
@@ -239,7 +239,7 @@ export function Recorder({ value, onChange, forSend = false, placeholder = 'Reco
   const [held, setHeld] = useState('');
   useEffect(() => {
     if (!rec) return;
-    glide.send('hotkeys:suspend');
+    loom.send('hotkeys:suspend');
     const down = (e) => {
       e.preventDefault(); e.stopPropagation();
       if (e.code === 'Escape') { setRec(false); return; }
@@ -259,7 +259,7 @@ export function Recorder({ value, onChange, forSend = false, placeholder = 'Reco
       window.removeEventListener('keydown', down, true);
       window.removeEventListener('keyup', up, true);
       window.removeEventListener('blur', blur);
-      glide.send('hotkeys:resume');
+      loom.send('hotkeys:resume');
       setHeld('');
     };
   }, [rec]);

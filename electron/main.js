@@ -38,12 +38,12 @@ const HIT_W = 14; // from the screen edge inward
 const HIT_H = 132; // centred on the pill (covers its grown height plus the magnet lean)
 const PILL_REACH = 46; // pill half-height: proximity is measured from its ends
 
-app.setAppUserModelId('app.glide.sidebar');
-app.setName('Glide');
+app.setAppUserModelId('app.loom.sidebar');
+app.setName('Loom');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,HardwareMediaKeyHandling,MediaSessionService');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 protocol.registerSchemesAsPrivileged([{
-  scheme: 'glide',
+  scheme: 'loom',
   privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
 }]);
 
@@ -54,7 +54,7 @@ function boot() {
   const ROOT = path.join(__dirname, '..');
   const DIST = path.join(ROOT, 'dist');
   const USER = app.getPath('userData');
-  const logFile = path.join(USER, 'glide.log');
+  const logFile = path.join(USER, 'loom.log');
   const log = (...a) => {
     const line = `[${new Date().toISOString()}] ${a.map((x) => (x instanceof Error ? x.stack : typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`;
     try { fs.appendFileSync(logFile, line); } catch { /* */ }
@@ -67,7 +67,7 @@ function boot() {
   mergeDefaults(settings.data, DEFAULT_SETTINGS);
   // First run: SharpShot is optional. Without SharpShot Studio, the tools row uses the Snipping
   // Tool and Captures watches Pictures\Screenshots (if it exists). Everything can be changed in
-  // Settings afterwards. (Todo works without QuickTodo: Glide edits todos.json directly.)
+  // Settings afterwards. (Todo works without QuickTodo: Loom edits todos.json directly.)
   if (!settings.loaded) {
     const appData = app.getPath('appData');
     const s = settings.data;
@@ -319,12 +319,12 @@ function boot() {
   function createSidebar() {
     const display = screen.getPrimaryDisplay();
     geo = computeGeo(display);
-    win = new BrowserWindow({ ...baseWindow, ...geo.win, focusable: true, webPreferences: webPrefs, title: 'Glide' });
+    win = new BrowserWindow({ ...baseWindow, ...geo.win, focusable: true, webPreferences: webPrefs, title: 'Loom' });
     win.setAlwaysOnTop(true, 'screen-saver');
     win.setIgnoreMouseEvents(true);
     native.makeToolWindow(win);
     applyCaptureExclusion();
-    win.loadURL('glide://app/sidebar.html');
+    win.loadURL('loom://app/sidebar.html');
     win.on('focus', () => { focused = true; });
     win.on('blur', () => {
       focused = false;
@@ -359,12 +359,12 @@ function boot() {
   const sidebarShouldHide = () => S().pauseInFullscreen && fullscreenBusy && state === 'closed';
 
   function createHandle() {
-    handle = new BrowserWindow({ ...baseWindow, x: 0, y: 0, width: HANDLE_W, height: 200, focusable: false, webPreferences: webPrefs, title: 'Glide Handle' });
+    handle = new BrowserWindow({ ...baseWindow, x: 0, y: 0, width: HANDLE_W, height: 200, focusable: false, webPreferences: webPrefs, title: 'Loom Handle' });
     handle.setAlwaysOnTop(true, 'screen-saver');
     handle.setIgnoreMouseEvents(true);
     native.makeToolWindow(handle);
     applyCaptureExclusion();
-    handle.loadURL('glide://app/handle.html');
+    handle.loadURL('loom://app/handle.html');
     handle.webContents.once('did-finish-load', () => { updateHandle(); sendTimerToHandle(); });
   }
 
@@ -420,7 +420,7 @@ function boot() {
     capturing = (async () => {
       try {
         // Only the strip behind the panel, downscaled during the blit (GDI ≈ 20× cheaper than
-        // desktopCapturer, which grabs every screen at full size). Glide itself is excluded.
+        // desktopCapturer, which grabs every screen at full size). Loom itself is excluded.
         const g = computeGeo(display);
         const rect = (winPos && geo && display.id === geo.displayId) ? currentWinRect() : g.win;
         const phys = screen.dipToScreenRect(null, rect);
@@ -456,12 +456,12 @@ function boot() {
   // But on an idle GPU the session itself costs frames (2026-10-16, first open after 40 s idle:
   // 54–85 frames with it, 93–118 without). So it only runs while the GPU is contended, which the
   // edge pill measures from its own frame pacing as you approach (handle:pace).
-  // GLIDE_NOBOOST=1 / GLIDE_BOOST=1 force it off / on for A/B tests.
+  // LOOM_NOBOOST=1 / LOOM_BOOST=1 force it off / on for A/B tests.
   let gpuBusyUntil = 0;
   const gpuBusy = () => Date.now() < gpuBusyUntil;
   const boost = (ms = 1400) => {
-    if (process.env.GLIDE_NOBOOST === '1') return;
-    if (process.env.GLIDE_BOOST === '1' || gpuBusy()) media.boost(ms);
+    if (process.env.LOOM_NOBOOST === '1') return;
+    if (process.env.LOOM_BOOST === '1' || gpuBusy()) media.boost(ms);
   };
   function onHandlePace(p) {
     if (!p || !(p.median > 0)) return;
@@ -686,7 +686,7 @@ function boot() {
     hotkeyStatus = {};
     for (const [k, acc] of Object.entries(S().hotkeys || {})) {
       if (!acc) { hotkeyStatus[k] = 'off'; continue; }
-      // QuickTodo owns Alt+Q while it is running; Glide's Todo shortcut stands in otherwise.
+      // QuickTodo owns Alt+Q while it is running; Loom's Todo shortcut stands in otherwise.
       if (k === 'todo' && native.findQuickTodo()) { hotkeyStatus[k] = 'off'; continue; }
       try {
         hotkeyStatus[k] = globalShortcut.register(acc, () => onHotkey(k)) ? 'ok' : 'taken';
@@ -770,7 +770,7 @@ function boot() {
   });
   const dailyExport = new DailyExport({
     file: path.join(USER, 'daily-log.json'),
-    defaultFolder: path.join(app.getPath('documents'), 'Glide Daily Logs'),
+    defaultFolder: path.join(app.getPath('documents'), 'Loom Daily Logs'),
     getTodo: () => todos.state,
     getFocus: () => focus.state,
     getSettings: S,
@@ -847,7 +847,7 @@ function boot() {
     const a = t.action || {};
     try {
       if (a.type === 'keys' && a.keys) {
-        // No QuickTodo installed: the Alt+Q tool opens Glide's own Todo tab instead.
+        // No QuickTodo installed: the Alt+Q tool opens Loom's own Todo tab instead.
         if (/^alt\+q$/i.test(a.keys) && !native.findQuickTodo()) {
           if (todos.pending.length) await todos.commit();
           setTimeout(() => open('todo'), 180);
@@ -958,7 +958,7 @@ function boot() {
   }
 
   function registerProtocol() {
-    protocol.handle('glide', async (req) => {
+    protocol.handle('loom', async (req) => {
       const u = new URL(req.url);
       try {
         switch (u.host) {
@@ -1018,7 +1018,7 @@ function boot() {
   function applyLogin() {
     if (!app.isPackaged) return;
     try {
-      app.setLoginItemSettings({ openAtLogin: !!S().launchAtLogin, path: process.execPath, args: ['--startup'], name: 'Glide' });
+      app.setLoginItemSettings({ openAtLogin: !!S().launchAtLogin, path: process.execPath, args: ['--startup'], name: 'Loom' });
     } catch (e) { log('login item', e); }
   }
 
@@ -1100,7 +1100,7 @@ function boot() {
     ipcMain.on('todo:open', () => openQuickTodo());
     ipcMain.on('todo:op', (e, o) => todos.op(o));
     ipcMain.handle('todo:edit', (e, o) => {
-      if (!o || !['rename-list', 'edit', 'set-due', 'set-details', 'reorder', 'set-order'].includes(o.kind)) return false;
+      if (!o || !['rename-list', 'edit', 'set-due', 'set-details', 'set-status', 'move', 'reorder', 'set-order'].includes(o.kind)) return false;
       const accepted = todos.op(o);
       if (!accepted) return false;
       if (o.kind === 'rename-list' && String(o.listName) !== String(o.newName).trim()) {
@@ -1279,16 +1279,16 @@ function boot() {
 
   function buildTray() {
     tray = new Tray(trayImage());
-    tray.setToolTip('Glide');
+    tray.setToolTip('Loom');
     const menu = () => Menu.buildFromTemplate([
-      { label: 'Open Glide', click: () => open('tray') },
+      { label: 'Open Loom', click: () => open('tray') },
       { label: 'Pause hover reveal', type: 'checkbox', checked: hoverPaused, click: (m) => { hoverPaused = m.checked; updateHandle(); } },
       { type: 'separator' },
       { label: 'Settings…', click: () => { open('tray'); setTimeout(() => send('open-settings'), 120); } },
       { label: 'Launch at login', type: 'checkbox', checked: !!S().launchAtLogin, enabled: app.isPackaged, click: (m) => setSettings({ launchAtLogin: m.checked }) },
       { type: 'separator' },
-      { label: 'Restart Glide', click: () => { app.relaunch(); app.quit(); } },
-      { label: 'Quit Glide', click: () => app.quit() },
+      { label: 'Restart Loom', click: () => { app.relaunch(); app.quit(); } },
+      { label: 'Quit Loom', click: () => app.quit() },
     ]);
     tray.on('click', () => toggle('tray'));
     tray.on('right-click', () => tray.popUpContextMenu(menu()));
@@ -1347,12 +1347,12 @@ function boot() {
       if (sidebarShouldHide()) win.hide();
       else if (state === 'closed' && !win.isVisible()) showSidebarWindow();
     }, 1500);
-    log('Glide started', app.getVersion(), process.argv.slice(1).join(' '));
+    log('Loom started', app.getVersion(), process.argv.slice(1).join(' '));
     if (process.argv.includes('--open') || (!data.data.onboarded && app.isPackaged)) setTimeout(() => open('tray'), 1600);
-    if (!app.isPackaged && process.env.GLIDE_DEV === '1') devChannel();
+    if (!app.isPackaged && process.env.LOOM_DEV === '1') devChannel();
   });
 
-  // Dev-only remote control (unpackaged builds started with GLIDE_DEV=1; see scripts/dev.ps1):
+  // Dev-only remote control (unpackaged builds started with LOOM_DEV=1; see scripts/dev.ps1):
   // write JSON to userData/dev-cmd.json, the result lands in dev-out.json.
   function devChannel() {
     const cmdFile = path.join(USER, 'dev-cmd.json');
@@ -1380,7 +1380,7 @@ function boot() {
             fs.writeFileSync(c.file, img.toPNG());
             results.push({ file: c.file, size: img.getSize() });
           } else if (c.cmd === 'screen') {
-            // what is really on screen (needs hideFromCapture off to include Glide itself)
+            // what is really on screen (needs hideFromCapture off to include Loom itself)
             const d = screen.getPrimaryDisplay();
             const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
             const src = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size }))[0];
@@ -1391,7 +1391,7 @@ function boot() {
           } else if (c.cmd === 'media') {
             media.state = c.state; if (c.art) media.art = fs.readFileSync(c.art); send('media', media.state); results.push('media set');
           } else if (c.cmd === 'keysIfFocused') {
-            // only ever types into Glide itself
+            // only ever types into Loom itself
             if (native.foregroundWindow() === native.hwndOf(win)) { native.releaseModifiers(); native.sendCombo(c.keys); results.push('sent'); }
             else results.push('not-foreground: ' + native.processPathOfWindow(native.foregroundWindow()));
           } else if (c.cmd === 'capbench') {

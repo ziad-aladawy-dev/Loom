@@ -44,7 +44,7 @@ async function loadBuffer(file) {
     const c = getCtx();
     if (!c) return null;
     let data;
-    const api = typeof window !== 'undefined' && window.glide;
+    const api = typeof window !== 'undefined' && window.loom;
     if (api && api.invoke) {
       data = await api.invoke('sound:data', file);
     } else {

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { app, toast } from '../state';
+import { app, setTab, toast } from '../state';
 import { useStore } from '../../lib/store';
-import { glide } from '../../lib/bridge';
+import { loom } from '../../lib/bridge';
 import { Glass, Keys, Tip, Segmented, useNow, SNAPPY, HEIGHT } from '../ui';
 import { Select } from '../Select';
 import { Icon } from '../icons';
@@ -34,8 +35,12 @@ export default function TodoTab() {
     return (t && t.action && t.action.keys) || 'Alt+Q';
   });
   const now = useNow(30000);
+  const panelOpen = useStore(app, (s) => s.open);
   const [pick, setPick] = useState(null);
   const [showDone, setShowDone] = useState(false);
+  const [showWontDo, setShowWontDo] = useState(false);
+  const [ctxMenu, setCtxMenu] = useState(null); // { key, x, y }
+  const [renamingKey, setRenamingKey] = useState(null);
   const [text, setText] = useState('');
   // undefined = default to today, null = explicitly no date, string = explicit due date/time
   const [manualDue, setManualDue] = useState(undefined);
@@ -45,7 +50,7 @@ export default function TodoTab() {
   const [expandedKey, setExpandedKey] = useState(null);
   const [filter, setFilter] = useState('all'); // 'all' | 'overdue' | 'today' | 'upcoming'
   const [sortByDue, setSortByDue] = useState(() => {
-    try { return localStorage.getItem('glide:todo-sort-due') === '1'; } catch { return false; }
+    try { return localStorage.getItem('loom:todo-sort-due') === '1'; } catch { return false; }
   });
   const [drag, setDrag] = useState(null); // { key, startIdx, overIdx, dy, stride }
   const [newList, setNewList] = useState(false);
@@ -66,7 +71,7 @@ export default function TodoTab() {
     let n = 0;
     let hasOverdue = false;
     for (const it of l.items || []) {
-      if (it.done) continue;
+      if (it.done || it.wontDo) continue;
       n++;
       if (!hasOverdue && it.due && dueStatus(it.due, now, { hour12 }).state === 'overdue') hasOverdue = true;
     }
@@ -79,9 +84,15 @@ export default function TodoTab() {
     setFilter('all');
     setRowPickerKey(null);
     setExpandedKey(null);
+    setCtxMenu(null);
+    setRenamingKey(null);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     if (tabEl && tabEl.scrollIntoView) tabEl.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
   };
+
+  useEffect(() => {
+    if (!panelOpen) setCtxMenu(null);
+  }, [panelOpen]);
 
   // Non-passive wheel listener + overflow edge fade state for the horizontal list strip.
   const [stripFade, setStripFade] = useState('none');
@@ -183,7 +194,7 @@ export default function TodoTab() {
   const toggleSort = () => {
     setSortByDue((prev) => {
       const next = !prev;
-      try { localStorage.setItem('glide:todo-sort-due', next ? '1' : '0'); } catch { /* */ }
+      try { localStorage.setItem('loom:todo-sort-due', next ? '1' : '0'); } catch { /* */ }
       return next;
     });
   };
@@ -215,10 +226,12 @@ export default function TodoTab() {
   const list = todo.lists[idx];
   const keyed = withKeys(list.items).map((entry) => ({
     ...entry,
-    dueInfo: dueStatus(entry.it.due, now, { done: entry.it.done, hour12 }),
+    dueInfo: dueStatus(entry.it.due, now, { done: entry.it.done, wontDo: entry.it.wontDo, hour12 }),
   }));
-  const allOpen = keyed.filter((x) => !x.it.done);
+  const allOpen = keyed.filter((x) => !x.it.done && !x.it.wontDo);
   const doneItems = keyed.filter((x) => x.it.done);
+  const wontDoItems = keyed.filter((x) => !x.it.done && x.it.wontDo);
+  const activeCtxEntry = ctxMenu ? keyed.find((x) => x.key === ctxMenu.key) || null : null;
 
   let overdueCount = 0;
   let todayCount = 0;
@@ -258,25 +271,80 @@ export default function TodoTab() {
     playSoundFile('tick', vol * 0.7);
   };
 
-  const op = (kind, it) => {
-    if (kind === 'toggle' && !it.done) playCheckSound();
-    glide.send('todo:op', { kind, list: idx, listName: list.name, text: it.text, done: kind === 'toggle' ? !it.done : it.done });
+  const setStatus = async (entry, status) => {
+    if (status === 'done' && !entry.it.done) playCheckSound();
+    setRowPickerKey((k) => (k === entry.key ? null : k));
+    setExpandedKey((k) => (k === entry.key ? null : k));
+    setCtxMenu(null);
+    const ok = await loom.invoke('todo:edit', {
+      kind: 'set-status', list: idx, listName: list.name, itemIndex: entry.itemIndex,
+      text: entry.it.text, done: !!entry.it.done, wontDo: !!entry.it.wontDo, status,
+    });
+    if (ok && status === 'wontdo') toast("Marked as Won't Do", 'wontdo');
+    return ok;
   };
-  const setDue = (entry, due) => glide.invoke('todo:edit', {
+  const toggleTask = (entry) => {
+    const next = (entry.it.done || entry.it.wontDo) ? 'open' : 'done';
+    setStatus(entry, next);
+  };
+  const deleteTask = (entry) => {
+    setRowPickerKey((k) => (k === entry.key ? null : k));
+    setExpandedKey((k) => (k === entry.key ? null : k));
+    setCtxMenu(null);
+    loom.send('todo:op', {
+      kind: 'delete', list: idx, listName: list.name,
+      text: entry.it.text, done: !!entry.it.done, wontDo: !!entry.it.wontDo,
+    });
+  };
+  const duplicateTask = (entry) => {
+    const it = entry.it;
+    const subtasks = Array.isArray(it.subtasks) && it.subtasks.length
+      ? it.subtasks.map((s, si) => ({ id: 'st' + Date.now().toString(36) + si + Math.random().toString(36).slice(2, 5), text: s.text, done: false }))
+      : undefined;
+    loom.send('todo:op', {
+      kind: 'add', list: idx, listName: list.name, text: it.text,
+      ...(it.due ? { due: it.due } : {}),
+      ...(it.note ? { note: it.note } : {}),
+      ...(subtasks ? { subtasks } : {}),
+    });
+    toast('Task duplicated');
+  };
+  const moveTask = async (entry, targetListName) => {
+    setRowPickerKey((k) => (k === entry.key ? null : k));
+    setExpandedKey((k) => (k === entry.key ? null : k));
+    setCtxMenu(null);
+    const ok = await loom.invoke('todo:edit', {
+      kind: 'move', listName: list.name, targetList: targetListName, itemIndex: entry.itemIndex,
+      text: entry.it.text, done: !!entry.it.done, wontDo: !!entry.it.wontDo, newText: entry.it.text,
+    });
+    toast(ok ? `Moved to ${targetListName}` : `Already in ${targetListName}`, ok ? 'check' : 'close');
+  };
+  const focusTask = async (entry) => {
+    setCtxMenu(null);
+    await loom.invoke('focus:select', { listName: list.name, list: idx, text: entry.it.text });
+    setTab('timer');
+  };
+  const openMenu = (entry, x, y) => {
+    setAddPickerOpen(false);
+    setRowPickerKey(null);
+    setCtxMenu({ key: entry.key, x, y });
+  };
+  const setDue = (entry, due) => loom.invoke('todo:edit', {
     kind: 'set-due', list: idx, listName: list.name, itemIndex: entry.itemIndex,
-    text: entry.it.text, done: entry.it.done, due: due || null,
+    text: entry.it.text, done: !!entry.it.done, wontDo: !!entry.it.wontDo, due: due || null,
   });
-  const setDetails = (entry, patch) => glide.invoke('todo:edit', {
+  const setDetails = (entry, patch) => loom.invoke('todo:edit', {
     kind: 'set-details', list: idx, listName: list.name, itemIndex: entry.itemIndex,
-    text: entry.it.text, done: entry.it.done, ...patch,
+    text: entry.it.text, done: !!entry.it.done, wontDo: !!entry.it.wontDo, ...patch,
   });
   const editTask = async (entry, newText) => {
-    const ok = await glide.invoke('todo:edit', {
+    const ok = await loom.invoke('todo:edit', {
       kind: 'edit', list: idx, listName: list.name, itemIndex: entry.itemIndex,
-      text: entry.it.text, done: entry.it.done, newText,
+      text: entry.it.text, done: !!entry.it.done, wontDo: !!entry.it.wontDo, newText,
     });
     if (ok && expandedKey === entry.key) {
-      setExpandedKey((entry.it.done ? 'd:' : 'o:') + newText + '#0');
+      const pfx = entry.it.done ? 'd:' : entry.it.wontDo ? 'w:' : 'o:';
+      setExpandedKey(pfx + newText + '#0');
     }
     return ok;
   };
@@ -296,12 +364,12 @@ export default function TodoTab() {
         const [moved] = order.splice(fromPos, 1);
         order.splice(toPos, 0, moved);
         setSortByDue(false);
-        try { localStorage.setItem('glide:todo-sort-due', '0'); } catch { /* */ }
-        await glide.invoke('todo:edit', { kind: 'set-order', list: idx, listName: list.name, order });
+        try { localStorage.setItem('loom:todo-sort-due', '0'); } catch { /* */ }
+        await loom.invoke('todo:edit', { kind: 'set-order', list: idx, listName: list.name, order });
       }
       return;
     }
-    await glide.invoke('todo:edit', {
+    await loom.invoke('todo:edit', {
       kind: 'reorder', list: idx, listName: list.name,
       fromIndex: fromEntry.itemIndex, toIndex: toEntry.itemIndex,
       text: fromEntry.it.text, done: false,
@@ -351,6 +419,7 @@ export default function TodoTab() {
       setRowPickerKey(null);
       setExpandedKey(null);
       setAddPickerOpen(false);
+      setCtxMenu(null);
       document.body.style.userSelect = 'none';
       return true;
     };
@@ -443,7 +512,7 @@ export default function TodoTab() {
     const finalText = useAuto ? detected.cleanedText : raw;
     const finalDue = manualDue !== undefined ? manualDue : (useAuto ? detected.due : todayStr);
     if (!finalText) return;
-    glide.send('todo:op', { kind: 'add', list: idx, listName: list.name, text: finalText, ...(finalDue ? { due: finalDue } : {}) });
+    loom.send('todo:op', { kind: 'add', list: idx, listName: list.name, text: finalText, ...(finalDue ? { due: finalDue } : {}) });
     setText('');
     setManualDue(undefined);
     setDismissedAuto(false);
@@ -456,7 +525,7 @@ export default function TodoTab() {
     if (todo.lists.some((l) => l.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
       setListError('That list already exists'); return;
     }
-    glide.send('todo:op', { kind: 'create-list', listName: name });
+    loom.send('todo:op', { kind: 'create-list', listName: name });
     setPick(name);
     setListName('');
     setListError('');
@@ -469,7 +538,7 @@ export default function TodoTab() {
       setListError('That list already exists'); return;
     }
     if (name !== list.name) {
-      const ok = await glide.invoke('todo:edit', { kind: 'rename-list', listName: list.name, newName: name });
+      const ok = await loom.invoke('todo:edit', { kind: 'rename-list', listName: list.name, newName: name });
       if (!ok) { setListError('List changed elsewhere — try again'); return; }
       setPick(name);
     }
@@ -521,7 +590,7 @@ export default function TodoTab() {
           <Glass
             className="icon-btn sm" press={0.88}
             onClick={async () => {
-              const res = await glide.invoke('todo:exportDay');
+              const res = await loom.invoke('todo:exportDay');
               if (res && !res.ok && res.error) toast(res.error, 'close');
             }}
             aria-label="Export today's log as Markdown"
@@ -530,7 +599,7 @@ export default function TodoTab() {
           </Glass>
         </Tip>
         <Tip content="Open Google Calendar in your browser">
-          <Glass className="icon-btn sm" press={0.88} onClick={() => glide.send('open:url', 'https://calendar.google.com/')} aria-label="Open Google Calendar">
+          <Glass className="icon-btn sm" press={0.88} onClick={() => loom.send('open:url', 'https://calendar.google.com/')} aria-label="Open Google Calendar">
             <Icon name="globe" size={14} />
           </Glass>
         </Tip>
@@ -645,7 +714,7 @@ export default function TodoTab() {
         </div>
       )}
 
-      <div className="scroll" ref={scrollRef}>
+      <div className="scroll" ref={scrollRef} onScroll={() => { if (ctxMenu) setCtxMenu(null); }}>
         <div key={idx} className="todo-list-body">
           {openItems.length === 0 && (
             <div className="todo-clear">
@@ -679,11 +748,15 @@ export default function TodoTab() {
                     pickerOpen={rowPickerKey === entry.key}
                     onTogglePicker={() => { setAddPickerOpen(false); setRowPickerKey((k) => (k === entry.key ? null : entry.key)); }}
                     onClosePicker={() => setRowPickerKey((k) => (k === entry.key ? null : k))}
+                    menuOpen={!!ctxMenu && ctxMenu.key === entry.key}
+                    onOpenMenu={(x, y) => openMenu(entry, x, y)}
+                    forceEdit={renamingKey === entry.key}
+                    onEditDone={() => setRenamingKey((k) => (k === entry.key ? null : k))}
                     onSetDue={(d) => setDue(entry, d)}
                     onSetDetails={(patch) => setDetails(entry, patch)}
                     onSubtaskCheck={playSubtaskSound}
-                    onToggle={() => { setRowPickerKey((k) => (k === entry.key ? null : k)); setExpandedKey((k) => (k === entry.key ? null : k)); op('toggle', entry.it); }}
-                    onDelete={() => { setRowPickerKey((k) => (k === entry.key ? null : k)); setExpandedKey((k) => (k === entry.key ? null : k)); op('delete', entry.it); }}
+                    onToggle={() => toggleTask(entry)}
+                    onDelete={() => deleteTask(entry)}
                     onEdit={(newText) => editTask(entry, newText)}
                   />
                 );
@@ -712,11 +785,54 @@ export default function TodoTab() {
                       pickerOpen={rowPickerKey === entry.key}
                       onTogglePicker={() => { setAddPickerOpen(false); setRowPickerKey((k) => (k === entry.key ? null : entry.key)); }}
                       onClosePicker={() => setRowPickerKey((k) => (k === entry.key ? null : k))}
+                      menuOpen={!!ctxMenu && ctxMenu.key === entry.key}
+                      onOpenMenu={(x, y) => openMenu(entry, x, y)}
+                      forceEdit={renamingKey === entry.key}
+                      onEditDone={() => setRenamingKey((k) => (k === entry.key ? null : k))}
                       onSetDue={(d) => setDue(entry, d)}
                       onSetDetails={(patch) => setDetails(entry, patch)}
                       onSubtaskCheck={playSubtaskSound}
-                      onToggle={() => { setExpandedKey((k) => (k === entry.key ? null : k)); op('toggle', entry.it); }}
-                      onDelete={() => { setExpandedKey((k) => (k === entry.key ? null : k)); op('delete', entry.it); }}
+                      onToggle={() => toggleTask(entry)}
+                      onDelete={() => deleteTask(entry)}
+                      onEdit={(newText) => editTask(entry, newText)}
+                    />
+                  ))}
+                </AnimatePresence>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {wontDoItems.length > 0 && (
+            <button className="todo-done-toggle todo-wontdo-toggle" onClick={() => setShowWontDo((v) => !v)}>
+              <Icon name="wontdo" size={11} />
+              <span>{wontDoItems.length} won't do</span>
+              <motion.span className="chev" animate={{ rotate: showWontDo ? 180 : 0 }} transition={SNAPPY}><Icon name="chevDown" size={11} /></motion.span>
+            </button>
+          )}
+          <AnimatePresence initial={false}>
+            {showWontDo && wontDoItems.length > 0 && (
+              <motion.div className="stack" style={{ overflow: 'hidden' }} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={HEIGHT}>
+                <AnimatePresence initial={false}>
+                  {wontDoItems.map((entry) => (
+                    <Row
+                      key={entry.key}
+                      rowKey={entry.key}
+                      it={entry.it}
+                      dueInfo={entry.dueInfo}
+                      now={now}
+                      expanded={expandedKey === entry.key}
+                      onToggleExpand={() => { setAddPickerOpen(false); setExpandedKey((k) => (k === entry.key ? null : entry.key)); }}
+                      pickerOpen={rowPickerKey === entry.key}
+                      onTogglePicker={() => { setAddPickerOpen(false); setRowPickerKey((k) => (k === entry.key ? null : entry.key)); }}
+                      onClosePicker={() => setRowPickerKey((k) => (k === entry.key ? null : k))}
+                      menuOpen={!!ctxMenu && ctxMenu.key === entry.key}
+                      onOpenMenu={(x, y) => openMenu(entry, x, y)}
+                      forceEdit={renamingKey === entry.key}
+                      onEditDone={() => setRenamingKey((k) => (k === entry.key ? null : k))}
+                      onSetDue={(d) => setDue(entry, d)}
+                      onSetDetails={(patch) => setDetails(entry, patch)}
+                      onSubtaskCheck={playSubtaskSound}
+                      onToggle={() => toggleTask(entry)}
+                      onDelete={() => deleteTask(entry)}
                       onEdit={(newText) => editTask(entry, newText)}
                     />
                   ))}
@@ -726,6 +842,24 @@ export default function TodoTab() {
           </AnimatePresence>
         </div>
       </div>
+
+      <TaskContextMenu
+        open={!!activeCtxEntry}
+        anchor={ctxMenu}
+        entry={activeCtxEntry}
+        expanded={!!activeCtxEntry && expandedKey === activeCtxEntry.key}
+        otherLists={todo.lists.filter((l) => l.name !== list.name)}
+        onClose={() => setCtxMenu(null)}
+        onSetStatus={(st) => activeCtxEntry && setStatus(activeCtxEntry, st)}
+        onFocus={() => activeCtxEntry && focusTask(activeCtxEntry)}
+        onRename={() => { if (!activeCtxEntry) return; const k = activeCtxEntry.key; setCtxMenu(null); setRenamingKey(k); }}
+        onToggleDetails={() => { if (!activeCtxEntry) return; const k = activeCtxEntry.key; setCtxMenu(null); setAddPickerOpen(false); setExpandedKey((prev) => (prev === k ? null : k)); }}
+        onSetDeadline={() => { if (!activeCtxEntry) return; const k = activeCtxEntry.key; setCtxMenu(null); setAddPickerOpen(false); setRowPickerKey(k); }}
+        onMove={(targetName) => activeCtxEntry && moveTask(activeCtxEntry, targetName)}
+        onDuplicate={() => { if (!activeCtxEntry) return; const e = activeCtxEntry; setCtxMenu(null); duplicateTask(e); }}
+        onCopy={() => { if (!activeCtxEntry) return; const t = activeCtxEntry.it.text; setCtxMenu(null); loom.send('text:copy', t); }}
+        onDelete={() => activeCtxEntry && deleteTask(activeCtxEntry)}
+      />
     </>
   );
 }
@@ -738,7 +872,7 @@ function RecurringView({ rules, lists, form, setForm, onBack }) {
       const text = form.text.trim();
       if (!text) return;
       const chosen = lists.find((l) => l.i === Number(form.list)) || lists[0];
-      await glide.invoke('recurring:upsert', {
+      await loom.invoke('recurring:upsert', {
         id: form.id || undefined,
         text,
         list: chosen.i,
@@ -850,7 +984,7 @@ function RecurringView({ rules, lists, form, setForm, onBack }) {
                 </div>
                 <div className="focus-row-acts" style={{ opacity: 1, pointerEvents: 'auto', position: 'static', transform: 'none', background: 'none', boxShadow: 'none', padding: 0 }}>
                   <button className="act" title="Edit" onClick={() => startEdit(r)}><Icon name="settings" size={13} /></button>
-                  <button className="act danger" title="Delete" onClick={() => glide.invoke('recurring:remove', r.id)}><Icon name="trash" size={13} /></button>
+                  <button className="act danger" title="Delete" onClick={() => loom.invoke('recurring:remove', r.id)}><Icon name="trash" size={13} /></button>
                 </div>
               </div>
             ))}
@@ -866,11 +1000,226 @@ function RecurringView({ rules, lists, form, setForm, onBack }) {
 function withKeys(items) {
   const seen = new Map();
   return items.map((it, itemIndex) => {
-    const base = (it.done ? 'd:' : 'o:') + it.text;
+    const base = (it.done ? 'd:' : it.wontDo ? 'w:' : 'o:') + it.text;
     const n = seen.get(base) || 0;
     seen.set(base, n + 1);
     return { it, itemIndex, key: base + '#' + n };
   });
+}
+
+// ───────────────────────── Task Context Menu ─────────────────────────
+function TaskContextMenu({
+  open, anchor, entry, expanded, otherLists = [], onClose,
+  onSetStatus, onFocus, onRename, onToggleDetails, onSetDeadline, onMove, onDuplicate, onCopy, onDelete,
+}) {
+  const menuRef = useRef(null);
+  const [pos, setPos] = useState(null);
+  const [moveOpen, setMoveOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) { setMoveOpen(false); setPos(null); return undefined; }
+    loom.send('panel:popup', true);
+    return () => loom.send('panel:popup', false);
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open || !anchor) return;
+    const el = menuRef.current;
+    if (!el) return;
+    const w = el.offsetWidth || 190;
+    const h = el.offsetHeight || 240;
+    const pad = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = anchor.x;
+    let top = anchor.y;
+    const flipX = left + w > vw - pad;
+    const flipY = top + h > vh - pad;
+    if (flipX) left = Math.max(pad, anchor.x - w);
+    if (flipY) top = Math.max(pad, anchor.y - h);
+    left = Math.max(pad, Math.min(vw - w - pad, left));
+    top = Math.max(pad, Math.min(vh - h - pad, top));
+    setPos({ left: Math.round(left), top: Math.round(top), flipY });
+  }, [open, anchor, moveOpen]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDocDown = (e) => {
+      if (menuRef.current && menuRef.current.contains(e.target)) return;
+      onClose();
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (moveOpen) setMoveOpen(false);
+        else onClose();
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const items = menuRef.current ? [...menuRef.current.querySelectorAll('button.ctx-item:not(:disabled)')] : [];
+        if (!items.length) return;
+        e.preventDefault();
+        const cur = items.indexOf(document.activeElement);
+        const next = e.key === 'ArrowDown'
+          ? (cur < 0 ? 0 : (cur + 1) % items.length)
+          : (cur <= 0 ? items.length - 1 : cur - 1);
+        items[next].focus();
+      }
+    };
+    const onResize = () => onClose();
+    document.addEventListener('pointerdown', onDocDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('pointerdown', onDocDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [open, moveOpen, onClose]);
+
+  const stage = typeof document === 'undefined' ? null : document.querySelector('.stage');
+  const themeClass = stage ? [...stage.classList].filter((c) => /^(theme|tone)-/.test(c)).join(' ') : '';
+  const accentVars = {};
+  if (stage) {
+    for (const k of ['--accent', '--accent-rgb', '--on-accent', '--knob-on']) {
+      const v = stage.style.getPropertyValue(k);
+      if (v) accentVars[k] = v;
+    }
+  }
+
+  const it = entry && entry.it;
+  const isDone = !!(it && it.done);
+  const isWontDo = !!(it && !it.done && it.wontDo);
+  const isOpen = !!(it && !isDone && !isWontDo);
+  const hasDue = !!(entry && entry.dueInfo && entry.dueInfo.state !== 'none');
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <AnimatePresence>
+      {open && it && anchor && (
+        <motion.div
+          ref={menuRef}
+          className={'ctx-menu ' + themeClass}
+          role="menu"
+          aria-label="Task actions"
+          style={{
+            ...accentVars,
+            position: 'fixed',
+            left: pos ? pos.left : -9999,
+            top: pos ? pos.top : -9999,
+            visibility: pos ? 'visible' : 'hidden',
+            zIndex: 500,
+          }}
+          initial={{ opacity: 0, scale: 0.95, y: pos && pos.flipY ? 4 : -4 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.09 } }}
+          transition={{ type: 'spring', stiffness: 580, damping: 36 }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {!isDone && (
+            <button type="button" role="menuitem" className="ctx-item done" onClick={() => onSetStatus('done')}>
+              <span className="ctx-ico"><Icon name="done" size={13} /></span>
+              <span className="ctx-label">Done</span>
+            </button>
+          )}
+          {!isWontDo && (
+            <button type="button" role="menuitem" className="ctx-item wontdo" onClick={() => onSetStatus('wontdo')}>
+              <span className="ctx-ico"><Icon name="wontdo" size={13} /></span>
+              <span className="ctx-label">Won't Do</span>
+            </button>
+          )}
+          {(isDone || isWontDo) && (
+            <button type="button" role="menuitem" className="ctx-item" onClick={() => onSetStatus('open')}>
+              <span className="ctx-ico"><Icon name="reopen" size={13} /></span>
+              <span className="ctx-label">Reopen</span>
+            </button>
+          )}
+
+          <div className="ctx-sep" role="separator" />
+
+          {isOpen && (
+            <button type="button" role="menuitem" className="ctx-item" onClick={onFocus}>
+              <span className="ctx-ico"><Icon name="timer" size={13} /></span>
+              <span className="ctx-label">Focus in Timer</span>
+            </button>
+          )}
+          <button type="button" role="menuitem" className="ctx-item" onClick={onRename}>
+            <span className="ctx-ico"><Icon name="edit" size={13} /></span>
+            <span className="ctx-label">Rename</span>
+          </button>
+          <button type="button" role="menuitem" className="ctx-item" onClick={onToggleDetails}>
+            <span className="ctx-ico"><Icon name="text" size={13} /></span>
+            <span className="ctx-label">{expanded ? 'Hide details' : 'Notes & subtasks'}</span>
+          </button>
+          <button type="button" role="menuitem" className="ctx-item" onClick={onSetDeadline}>
+            <span className="ctx-ico"><Icon name="calendar" size={13} /></span>
+            <span className="ctx-label">{hasDue ? 'Change deadline…' : 'Set deadline…'}</span>
+          </button>
+
+          <div className="ctx-sep" role="separator" />
+
+          {otherLists.length > 0 && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                aria-expanded={moveOpen}
+                className={'ctx-item' + (moveOpen ? ' active' : '')}
+                onClick={() => setMoveOpen((v) => !v)}
+              >
+                <span className="ctx-ico"><Icon name="move" size={13} /></span>
+                <span className="ctx-label">Move to list</span>
+                <motion.span className="ctx-chev" animate={{ rotate: moveOpen ? 90 : 0 }} transition={SNAPPY}>
+                  <Icon name="chevRight" size={11} />
+                </motion.span>
+              </button>
+              <AnimatePresence initial={false}>
+                {moveOpen && (
+                  <motion.div
+                    className="ctx-sub"
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={HEIGHT}
+                  >
+                    {otherLists.map((l) => (
+                      <button
+                        type="button"
+                        key={l.name}
+                        role="menuitem"
+                        className="ctx-item sub"
+                        onClick={() => onMove(l.name)}
+                      >
+                        <span className="ctx-label">{l.name}</span>
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </>
+          )}
+          <button type="button" role="menuitem" className="ctx-item" onClick={onDuplicate}>
+            <span className="ctx-ico"><Icon name="duplicate" size={13} /></span>
+            <span className="ctx-label">Duplicate</span>
+          </button>
+          <button type="button" role="menuitem" className="ctx-item" onClick={onCopy}>
+            <span className="ctx-ico"><Icon name="copy" size={13} /></span>
+            <span className="ctx-label">Copy text</span>
+          </button>
+
+          <div className="ctx-sep" role="separator" />
+
+          <button type="button" role="menuitem" className="ctx-item danger" onClick={onDelete}>
+            <span className="ctx-ico"><Icon name="trash" size={13} /></span>
+            <span className="ctx-label">Delete</span>
+          </button>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
 }
 
 // ───────────────────────── Inline due date picker ─────────────────────────
@@ -880,10 +1229,10 @@ function DuePicker({ value, now, onChange, onClose, compact = false }) {
   const timeVal = parsed ? parsed.time : '';
   const presets = quickDates(now);
 
-  // Keep Glide's auto-hide open while native date/time popups might be active.
+  // Keep Loom's auto-hide open while native date/time popups might be active.
   useEffect(() => {
-    glide.send('panel:popup', true);
-    return () => glide.send('panel:popup', false);
+    loom.send('panel:popup', true);
+    return () => loom.send('panel:popup', false);
   }, []);
 
   const pickPreset = (day) => {
@@ -949,7 +1298,7 @@ function shortUrl(url) {
 function openExternalUrl(e, url) {
   e.preventDefault();
   e.stopPropagation();
-  glide.send('open:url', url);
+  loom.send('open:url', url);
 }
 
 function renderInline(text, keyPrefix = 'i') {
@@ -1129,6 +1478,7 @@ function SubtaskRow({ sub, onToggle, onRename, onDelete }) {
 function Row({
   rowKey, it, dueInfo, now, canDrag = false, isDragged = false, dragY = 0, anyDragging = false,
   onDragStart, suppressClick, expanded = false, onToggleExpand, pickerOpen, onTogglePicker, onClosePicker,
+  menuOpen = false, onOpenMenu, forceEdit = false, onEditDone,
   onSetDue, onSetDetails, onSubtaskCheck, onToggle, onDelete, onEdit,
 }) {
   const [editing, setEditing] = useState(false);
@@ -1145,6 +1495,15 @@ function Row({
 
   useEffect(() => { setNoteDraft(it.note || ''); }, [it.note]);
   useEffect(() => { if (!expanded) setEditingNote(false); }, [expanded]);
+  useEffect(() => {
+    if (forceEdit) {
+      cancelled.current = false;
+      setDraft(it.text);
+      setError('');
+      setEditing(true);
+      onEditDone && onEditDone();
+    }
+  }, [forceEdit]);
   useEffect(() => {
     const el = noteRef.current;
     if (!el || !expanded || !editingNote) return;
@@ -1230,9 +1589,16 @@ function Row({
       style={dragStyle}
     >
       <motion.div
-        className={'todo' + (it.done ? ' done' : '') + (overdue ? ' overdue' : '') + (pickerOpen ? ' picking' : '') + (expanded ? ' expanded' : '') + (isDragged ? ' dragged' : '')}
+        className={'todo' + (it.done ? ' done' : '') + (it.wontDo ? ' wontdo' : '') + (overdue ? ' overdue' : '') + (pickerOpen ? ' picking' : '') + (menuOpen ? ' ctx-open' : '') + (expanded ? ' expanded' : '') + (isDragged ? ' dragged' : '')}
         initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0, pointerEvents: 'none' }}
         transition={{ height: HEIGHT, opacity: { duration: 0.16 } }}
+        onContextMenu={(e) => {
+          if (editing) return;
+          if (e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable="true"]')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          onOpenMenu && onOpenMenu(e.clientX, e.clientY);
+        }}
       >
         {canDrag && !editing && (
           <button
@@ -1246,9 +1612,15 @@ function Row({
           </button>
         )}
         <div className="todo-hit" onPointerDown={onRowPointerDown}>
-          <button className="todo-toggle" onClick={onToggle} aria-label={it.done ? 'Mark as not done' : 'Mark as done'}>
+          <button
+            className="todo-toggle"
+            onClick={onToggle}
+            title={it.done ? 'Mark as open' : it.wontDo ? "Won't Do · click to reopen" : 'Mark as done'}
+            aria-label={it.done ? 'Mark as not done' : it.wontDo ? "Reopen task marked Won't Do" : 'Mark as done'}
+          >
             <motion.span className="ring" whileTap={{ scale: 0.8 }} transition={SNAPPY}>
               {it.done && <Icon name="check" size={10} weight="bold" />}
+              {!it.done && it.wontDo && <Icon name="minus" size={10} weight="bold" />}
             </motion.span>
           </button>
           <div className="todo-main">
@@ -1309,13 +1681,25 @@ function Row({
         <div className="todo-row-acts">
           {expanded && !editing && (
             <button className="todo-act" onClick={startEdit} title="Rename task" aria-label="Rename task">
-              <Icon name="text" size={11} />
+              <Icon name="edit" size={11} />
             </button>
           )}
           <button className={'todo-act' + (hasDue || pickerOpen ? ' on' : '')} onClick={onTogglePicker} title={hasDue ? `Change deadline (${dueInfo.full})` : 'Set deadline'} aria-label="Set deadline">
             <Icon name="calendar" size={11} />
           </button>
-          <button className="todo-act del" onClick={onDelete} aria-label="Delete"><Icon name="close" size={11} /></button>
+          <button
+            className={'todo-act' + (menuOpen ? ' on' : '')}
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              onOpenMenu && onOpenMenu(r.right, r.bottom + 4);
+            }}
+            title="More options"
+            aria-label="More options"
+          >
+            <Icon name="more" size={13} />
+          </button>
+          <button className="todo-act del" onClick={onDelete} title="Delete task" aria-label="Delete"><Icon name="close" size={11} /></button>
         </div>
         <AnimatePresence initial={false}>
           {pickerOpen && (
@@ -1351,7 +1735,7 @@ function Row({
                     onBlur={saveNote}
                     onKeyDown={(e) => {
                       if (e.key === 'Escape') { e.stopPropagation(); noteCancelled.current = true; e.currentTarget.blur(); }
-                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.currentTarget.blur(); }
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); e.currentTarget.blur(); }
                     }}
                   />
                 ) : hasNote ? (

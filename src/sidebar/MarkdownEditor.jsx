@@ -3,7 +3,7 @@ import { basicSetup } from 'codemirror';
 import { EditorState } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, placeholder } from '@codemirror/view';
 import { markdown } from '@codemirror/lang-markdown';
-import { glide } from '../lib/bridge';
+import { loom } from '../lib/bridge';
 
 // A single editable Markdown document. Everything is stored as plain Markdown; the
 // surrounding lines are decorated like a rendered page, while the line under the
@@ -145,7 +145,7 @@ export default function MarkdownEditor({ initial, onChange }) {
               const link = e.target.closest('.cm-md-link[data-href]');
               if (!link || !(e.ctrlKey || e.metaKey)) return false;
               e.preventDefault();
-              glide.send('open:url', link.dataset.href);
+              loom.send('open:url', link.dataset.href);
               return true;
             },
           }),

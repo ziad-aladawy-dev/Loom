@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { app } from '../state';
 import { useStore } from '../../lib/store';
-import { glide } from '../../lib/bridge';
+import { loom } from '../../lib/bridge';
 import { ago } from '../../lib/format';
 import { Glass, SNAPPY } from '../ui';
 import { Icon } from '../icons';
@@ -19,7 +19,7 @@ export default function NotesTab() {
   }, [notes, selectedId]);
 
   const create = async () => {
-    const n = await glide.invoke('notes:create', { title: '', body: '' });
+    const n = await loom.invoke('notes:create', { title: '', body: '' });
     if (!n) return;
     app.set((s) => (s.notes.some((x) => x.id === n.id) ? s : { notes: [n, ...s.notes] }));
     setSelectedId(n.id);
@@ -32,9 +32,9 @@ export default function NotesTab() {
   const sorted = [...notes].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt);
   const list = q ? sorted.filter((n) => `${n.title}\n${n.body}`.toLowerCase().includes(q)) : sorted;
 
-  const togglePin = (n) => glide.invoke('notes:update', n.id, { pinned: !n.pinned });
-  const copy = (n) => glide.send('text:copy', [n.title, n.body].filter((x) => x && x.trim()).join('\n\n'));
-  const remove = (n) => glide.invoke('notes:delete', n.id);
+  const togglePin = (n) => loom.invoke('notes:update', n.id, { pinned: !n.pinned });
+  const copy = (n) => loom.send('text:copy', [n.title, n.body].filter((x) => x && x.trim()).join('\n\n'));
+  const remove = (n) => loom.invoke('notes:delete', n.id);
 
   return (
     <>
@@ -122,7 +122,7 @@ function NoteEditor({ note, onBack }) {
     dirty.current = false;
     const patch = { ...latest.current, updatedAt: Date.now() };
     if (alive.current) setStatus('saving');
-    glide.invoke('notes:update', note.id, patch).then(() => {
+    loom.invoke('notes:update', note.id, patch).then(() => {
       if (alive.current && !dirty.current) setStatus('saved');
     }).catch(() => { if (alive.current) { dirty.current = true; setStatus('dirty'); } });
   };
@@ -140,17 +140,17 @@ function NoteEditor({ note, onBack }) {
     return () => {
       alive.current = false;
       clearTimeout(timer.current);
-      if (dirty.current) glide.invoke('notes:update', note.id, { ...latest.current, updatedAt: Date.now() });
+      if (dirty.current) loom.invoke('notes:update', note.id, { ...latest.current, updatedAt: Date.now() });
     };
   }, [note.id]);
 
   const back = () => { save(); onBack(); };
-  const copy = () => glide.send('text:copy', [latest.current.title, latest.current.body].filter((x) => x && x.trim()).join('\n\n'));
-  const togglePin = () => glide.invoke('notes:update', note.id, { pinned: !note.pinned });
+  const copy = () => loom.send('text:copy', [latest.current.title, latest.current.body].filter((x) => x && x.trim()).join('\n\n'));
+  const togglePin = () => loom.invoke('notes:update', note.id, { pinned: !note.pinned });
   const remove = async () => {
     clearTimeout(timer.current);
     dirty.current = false;
-    await glide.invoke('notes:delete', note.id);
+    await loom.invoke('notes:delete', note.id);
     onBack();
   };
 

@@ -1,6 +1,6 @@
 import { playSoundFile } from './sounds';
 // Bridge to the main process. Falls back to a mock so the UI can be designed in a browser.
-const real = typeof window !== 'undefined' && window.glide;
+const real = typeof window !== 'undefined' && window.loom;
 
 function mock() {
   const listeners = new Map();
@@ -179,12 +179,32 @@ function mock() {
           emitTodo();
           return true;
         }
+        if (o.kind === 'set-status') {
+          const l = todo.lists.find((x) => x.name === o.listName);
+          const it = l && l.items[o.itemIndex];
+          if (!it || it.text !== o.text) return false;
+          if (o.status === 'done') { it.done = true; delete it.wontDo; }
+          else if (o.status === 'wontdo') { it.done = false; it.wontDo = true; }
+          else { it.done = false; delete it.wontDo; }
+          l.items = [...l.items.filter((x) => !x.done && !x.wontDo), ...l.items.filter((x) => x.done), ...l.items.filter((x) => !x.done && x.wontDo)];
+          emitTodo();
+          return true;
+        }
+        if (o.kind === 'move') {
+          const src = todo.lists.find((x) => x.name === o.listName);
+          const dst = todo.lists.find((x) => x.name === o.targetList);
+          if (!src || !dst || src === dst || !src.items[o.itemIndex]) return false;
+          const [item] = src.items.splice(o.itemIndex, 1);
+          if (item.done || item.wontDo) dst.items.push(item); else dst.items.unshift(item);
+          emitTodo();
+          return true;
+        }
         if (o.kind === 'set-order') {
           const l = todo.lists.find((x) => x.name === o.listName);
           if (!l || !Array.isArray(o.order)) return false;
           const open = o.order.map((i) => l.items[i]).filter(Boolean);
-          const done = l.items.filter((x) => x.done);
-          l.items = [...open, ...done];
+          const closed = l.items.filter((x) => x.done || x.wontDo);
+          l.items = [...open, ...closed];
           emitTodo();
           return true;
         }
@@ -228,10 +248,10 @@ function mock() {
         const pad2 = (n) => String(n).padStart(2, '0');
         const day = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
         emit('toast', { text: `Saved ${day}.md`, icon: 'check' });
-        return { ok: true, day, fileName: `${day}.md`, folder: (settings.dailyExport && settings.dailyExport.folder) || 'Documents\\Glide Daily Logs', counts: { completed: 1, overdue: 0, openToday: 2, deleted: 0, focusMinutes: 25 } };
+        return { ok: true, day, fileName: `${day}.md`, folder: (settings.dailyExport && settings.dailyExport.folder) || 'Documents\\Loom Daily Logs', counts: { completed: 1, overdue: 0, openToday: 2, deleted: 0, focusMinutes: 25 } };
       }
       if (ch === 'todo:exportInfo') {
-        return { defaultFolder: 'Documents\\Glide Daily Logs', targetFolder: (settings.dailyExport && settings.dailyExport.folder) || 'Documents\\Glide Daily Logs', lastExport: null };
+        return { defaultFolder: 'Documents\\Loom Daily Logs', targetFolder: (settings.dailyExport && settings.dailyExport.folder) || 'Documents\\Loom Daily Logs', lastExport: null };
       }
       if (ch === 'pick:folder') return 'C:\\Users\\demo\\Documents\\DailyJournal';
       if (ch === 'notes:create') {
@@ -281,5 +301,5 @@ function mock() {
   };
 }
 
-export const glide = real || mock();
+export const loom = real || mock();
 export const isMock = !real;

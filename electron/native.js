@@ -212,7 +212,7 @@ function windowPid(h) {
   return p[0];
 }
 
-/** Give focus back to a window even when Glide isn't the foreground app (attach to the current one). */
+/** Give focus back to a window even when Loom isn't the foreground app (attach to the current one). */
 function forceForeground(h) {
   if (!h || !fn.IsWindow(h)) return false;
   const same = () => { const f = fn.GetForegroundWindow(); return !!f && koffi.address(f) === koffi.address(h); };
@@ -292,7 +292,7 @@ const g = {
 
 /**
  * Grabs a screen region (physical px) scaled to outW×outH. Returns top-down BGRA with opaque alpha.
- * Windows marked WDA_EXCLUDEFROMCAPTURE (Glide itself) are not included; neither is the cursor.
+ * Windows marked WDA_EXCLUDEFROMCAPTURE (Loom itself) are not included; neither is the cursor.
  */
 function captureRegion(x, y, w, h, outW, outH) {
   const screen = g.GetDC(null);

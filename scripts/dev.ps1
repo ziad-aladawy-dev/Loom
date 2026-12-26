@@ -1,7 +1,7 @@
-# Send dev commands to a running unpackaged Glide (started with GLIDE_DEV=1) and print the result.
+# Send dev commands to a running unpackaged Loom (started with LOOM_DEV=1) and print the result.
 # Usage: .\scripts\dev.ps1 '[{"cmd":"open"},{"cmd":"wait","ms":800},{"cmd":"state"}]' [timeoutSec]
 param([Parameter(Mandatory = $true)][string]$Json, [int]$TimeoutSec = 30)
-$dir = Join-Path $env:APPDATA 'Glide'
+$dir = Join-Path $env:APPDATA 'Loom'
 $out = Join-Path $dir 'dev-out.json'
 $id = [Guid]::NewGuid().ToString('N')
 $req = '{"id":"' + $id + '","cmds":' + $Json + '}'

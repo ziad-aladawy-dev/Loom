@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useMotionValue, useTransform, animate } from 'motion/react';
 import { app, ACCENTS } from './state';
 import { useStore } from '../lib/store';
-import { glide, isMock } from '../lib/bridge';
+import { loom, isMock } from '../lib/bridge';
 import { blurSnapshot } from '../lib/blur';
 import { Icon } from './icons';
 import { BOUNCE, HEIGHT, SNAPPY } from './ui';
@@ -112,7 +112,7 @@ function Panel() {
   }, [P.x, P.y, P.w, P.h]);
 
   // tell main where the panel is (leave detection)
-  useEffect(() => { if (!isMock) glide.send('panel:rect', P); }, [P.x, P.y, P.w, P.h]);
+  useEffect(() => { if (!isMock) loom.send('panel:rect', P); }, [P.x, P.y, P.w, P.h]);
 
   // measure the active page; the pages box springs to it (content + glass move as one)
   const pageRef = useRef(null);
@@ -143,7 +143,7 @@ function Panel() {
     if (!backdrop.seq || settings.glass === 'solid' || isMock) return;
     let cancelled = false;
     const saturate = !isDark ? 1.25 : tone === 'midnight' ? 0.8 : 0.9;
-    blurSnapshot(`glide://backdrop/${backdrop.seq}`, { saturate, brightness: 1 }).then((url) => {
+    blurSnapshot(`loom://backdrop/${backdrop.seq}`, { saturate, brightness: 1 }).then((url) => {
       if (cancelled) { URL.revokeObjectURL(url); return; }
       const next = 1 - front.current;
       front.current = next;
@@ -187,9 +187,9 @@ function Panel() {
     lastInside.current = null;
     const onMove = (e) => {
       const el = document.elementFromPoint(e.clientX, e.clientY);
-      // Portalled popups (the styled dropdown menu lives under <body>) still belong to the panel.
-      const inside = !!(el && el.closest('.content, .sel-menu'));
-      if (inside !== lastInside.current) { lastInside.current = inside; glide.send('ignore-mouse', !inside); }
+      // Portalled popups (styled dropdowns & task context menus under <body>) still belong to the panel.
+      const inside = !!(el && el.closest('.content, .sel-menu, .ctx-menu'));
+      if (inside !== lastInside.current) { lastInside.current = inside; loom.send('ignore-mouse', !inside); }
     };
     window.addEventListener('mousemove', onMove, { passive: true });
     return () => window.removeEventListener('mousemove', onMove);
@@ -198,11 +198,11 @@ function Panel() {
   // ── Keyboard ──
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== 'Escape') return;
-      if (app.get().view !== 'home') app.set({ view: 'home' }); else glide.send('panel:close');
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (app.get().view !== 'home') app.set({ view: 'home' }); else loom.send('panel:close');
     };
-    const onFocusIn = (e) => { if (e.target.matches('input, textarea, [contenteditable="true"]')) glide.send('panel:typing', true); };
-    const onFocusOut = (e) => { if (e.target.matches('input, textarea, [contenteditable="true"]')) glide.send('panel:typing', false); };
+    const onFocusIn = (e) => { if (e.target.matches('input, textarea, [contenteditable="true"]')) loom.send('panel:typing', true); };
+    const onFocusOut = (e) => { if (e.target.matches('input, textarea, [contenteditable="true"]')) loom.send('panel:typing', false); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('focusin', onFocusIn);
     window.addEventListener('focusout', onFocusOut);
@@ -213,16 +213,16 @@ function Panel() {
   useEffect(() => {
     let depth = 0;
     const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
-    const enter = (e) => { if (!hasFiles(e) || app.get().dragOut) return; depth++; app.set({ dragIn: true }); glide.send('drag-in', true); };
+    const enter = (e) => { if (!hasFiles(e) || app.get().dragOut) return; depth++; app.set({ dragIn: true }); loom.send('drag-in', true); };
     const over = (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } };
-    const leave = (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) { app.set({ dragIn: false }); glide.send('drag-in', false); } };
+    const leave = (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) { app.set({ dragIn: false }); loom.send('drag-in', false); } };
     const drop = (e) => {
       if (!hasFiles(e)) return;
       e.preventDefault(); depth = 0;
-      const paths = [...e.dataTransfer.files].map((f) => glide.pathForFile(f)).filter(Boolean);
+      const paths = [...e.dataTransfer.files].map((f) => loom.pathForFile(f)).filter(Boolean);
       app.set({ dragIn: false, tab: 'shelf', view: 'home' });
-      glide.send('drag-in', false);
-      if (paths.length) glide.send('shelf:add', paths);
+      loom.send('drag-in', false);
+      if (paths.length) loom.send('shelf:add', paths);
     };
     window.addEventListener('dragenter', enter); window.addEventListener('dragover', over);
     window.addEventListener('dragleave', leave); window.addEventListener('drop', drop);
@@ -234,16 +234,16 @@ function Panel() {
     if (!pinned || e.button !== 0) return;
     const t = e.target;
     if (!t || !t.closest) return;
-    if (t.closest('button, input, textarea, select, a, [contenteditable="true"], .todo-hit, .todo-grip, .todo-lists, .slider, .np-track, .spage-strip, .seg, .scroll, .due-picker, .sel-menu, .timer-dots, .focus-bar, .np, .item, .cap, .drop')) return;
+    if (t.closest('button, input, textarea, select, a, [contenteditable="true"], .todo-hit, .todo-grip, .todo-lists, .slider, .np-track, .spage-strip, .seg, .scroll, .due-picker, .sel-menu, .ctx-menu, .timer-dots, .focus-bar, .np, .item, .cap, .drop')) return;
     e.preventDefault();
     setMoving(true);
-    glide.send('panel:drag', 'start');
+    loom.send('panel:drag', 'start');
     const stop = () => {
       window.removeEventListener('pointerup', stop);
       window.removeEventListener('pointercancel', stop);
       window.removeEventListener('blur', stop);
       setMoving(false);
-      glide.send('panel:drag', 'end');
+      loom.send('panel:drag', 'end');
     };
     window.addEventListener('pointerup', stop);
     window.addEventListener('pointercancel', stop);
@@ -330,7 +330,7 @@ function Panel() {
                 exit={{ opacity: 0, y: 8, x: '-50%', scale: 0.94, transition: { duration: 0.16 } }}
                 transition={BOUNCE}
               >
-                <span className="ic"><Icon name={toastState.icon === 'tray' ? 'shelf' : 'check'} size={12} weight="bold" /></span>
+                <span className="ic"><Icon name={toastState.icon === 'tray' ? 'shelf' : toastState.icon === 'wontdo' ? 'wontdo' : toastState.icon === 'close' ? 'close' : 'check'} size={12} weight="bold" /></span>
                 {toastState.text}
               </motion.div>
             )}

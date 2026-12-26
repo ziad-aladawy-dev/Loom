@@ -1,7 +1,7 @@
 // QuickTodo (the Alt+Q tool), synced both ways.
 //
-// QuickTodo → Glide: every save lands in todos.json, which is watched.
-// Glide → QuickTodo: QuickTodo reads todos.json only at startup and keeps its lists in memory,
+// QuickTodo → Loom: every save lands in todos.json, which is watched.
+// Loom → QuickTodo: QuickTodo reads todos.json only at startup and keeps its lists in memory,
 // so an edit made in the sidebar is shown at once (optimistically) and then committed:
 //   1. ask QuickTodo to save what it has (WM_ENDSESSION, FALSE) and quit cleanly (WM_QUIT),
 //   2. apply the sidebar's edits to the freshly saved file (atomic write, .bak like QuickTodo),
@@ -53,16 +53,24 @@ function cleanSubtasks(arr) {
   return out;
 }
 const metaKey = (listName, text) => `${listName}\n${text}`;
+const isClosed = (it) => !!(it && (it.done || it.wontDo));
+const itemStatus = (it) => (it && it.done ? 'done' : (it && it.wontDo ? 'wontdo' : 'open'));
+const partitionItems = (items) => [
+  ...items.filter((x) => x && !x.done && !x.wontDo),
+  ...items.filter((x) => x && x.done),
+  ...items.filter((x) => x && !x.done && x.wontDo),
+];
 
 class QuickTodo {
   constructor({ onChange, onEvent = null, native, metaFile = null, log = () => {} }) {
     this.dir = path.join(process.env.APPDATA || '', 'QuickTodo');
     this.file = path.join(this.dir, 'todos.json');
-    this.meta = metaFile ? new JsonFile(metaFile, { dates: {}, details: {} }) : null;
+    this.meta = metaFile ? new JsonFile(metaFile, { dates: {}, details: {}, wontDo: {} }) : null;
     if (this.meta) {
-      if (!this.meta.data || typeof this.meta.data !== 'object') this.meta.data = { dates: {}, details: {} };
+      if (!this.meta.data || typeof this.meta.data !== 'object') this.meta.data = { dates: {}, details: {}, wontDo: {} };
       if (!this.meta.data.dates || typeof this.meta.data.dates !== 'object') this.meta.data.dates = {};
       if (!this.meta.data.details || typeof this.meta.data.details !== 'object') this.meta.data.details = {};
+      if (!this.meta.data.wontDo || typeof this.meta.data.wontDo !== 'object') this.meta.data.wontDo = {};
     }
     this.onChange = onChange;
     this.onEvent = onEvent;
@@ -83,7 +91,7 @@ class QuickTodo {
     this.watch();
   }
 
-  /** Standalone mode: without QuickTodo installed, Glide owns todos.json itself. */
+  /** Standalone mode: without QuickTodo installed, Loom owns todos.json itself. */
   ensureFile() {
     try {
       fs.mkdirSync(this.dir, { recursive: true });
@@ -115,11 +123,13 @@ class QuickTodo {
 
   datesMap() { return this.meta ? this.meta.data.dates : null; }
   detailsMap() { return this.meta ? this.meta.data.details : null; }
-  metaMaps() { return this.meta ? { dates: this.meta.data.dates, details: this.meta.data.details } : null; }
+  wontDoMap() { return this.meta ? this.meta.data.wontDo : null; }
+  metaMaps() { return this.meta ? { dates: this.meta.data.dates, details: this.meta.data.details, wontDo: this.meta.data.wontDo } : null; }
 
   syncMetaFromDisk(norm) {
     const dates = this.datesMap();
     const details = this.detailsMap();
+    const wontDo = this.wontDoMap();
     if (!dates || !details || !norm || !Array.isArray(norm.lists)) return;
     let changed = false;
     for (const l of norm.lists) {
@@ -131,6 +141,13 @@ class QuickTodo {
           if (it.note) next.note = it.note;
           if (it.subtasks && it.subtasks.length) next.subtasks = it.subtasks;
           if (JSON.stringify(details[k]) !== JSON.stringify(next)) { details[k] = next; changed = true; }
+        }
+        if (wontDo) {
+          if (it.wontDo && !wontDo[k]) { wontDo[k] = true; changed = true; }
+          else if (it.done && wontDo[k] && !l.items.some((x) => x.text === it.text && x.wontDo)) {
+            delete wontDo[k];
+            changed = true;
+          }
         }
       }
     }
@@ -170,16 +187,19 @@ class QuickTodo {
         || /[\r\n]/.test(newText) || !Number.isInteger(itemIndex) || itemIndex < 0
         || !source.items[itemIndex] || source.items[itemIndex].text !== text
         || source.items[itemIndex].done !== !!o.done
+        || (o.wontDo !== undefined && !!source.items[itemIndex].wontDo !== !!o.wontDo)
         || target.items.some((it) => it.text === newText)) return false;
       const hasDue = Object.prototype.hasOwnProperty.call(o, 'due');
       const due = hasDue ? cleanDue(o.due) : undefined;
       if (hasDue && o.due != null && o.due !== '' && !due) return false;
+      const srcWontDo = !!source.items[itemIndex].wontDo;
       const op = { kind: 'move', listName: source.name, targetList: target.name, itemIndex,
-        text, done: !!o.done, newText };
+        text, done: !!o.done, wontDo: srcWontDo, newText };
       if (hasDue) op.due = due;
       this.pending.push(op);
       const dates = this.datesMap();
       const details = this.detailsMap();
+      const wontDoMap = this.wontDoMap();
       if (dates) {
         const oldK = metaKey(source.name, text);
         const newK = metaKey(target.name, newText);
@@ -188,6 +208,10 @@ class QuickTodo {
         const nextDue = hasDue ? due : existing;
         if (nextDue) dates[newK] = nextDue;
         if (details && details[oldK]) { details[newK] = details[oldK]; delete details[oldK]; }
+        if (wontDoMap) {
+          if (srcWontDo) wontDoMap[newK] = true;
+          if (wontDoMap[oldK] && !source.items.some((x, i) => i !== itemIndex && x.text === text && x.wontDo)) delete wontDoMap[oldK];
+        }
         this.meta.save(240);
       }
       this.emit();
@@ -213,10 +237,11 @@ class QuickTodo {
       this.pending.push({ kind: 'rename-list', listName: oldName, newName: name });
       const dates = this.datesMap();
       const details = this.detailsMap();
+      const wontDoMap = this.wontDoMap();
       if (dates) {
         const prefix = oldName + '\n';
         let changed = false;
-        for (const map of [dates, details]) {
+        for (const map of [dates, details, wontDoMap]) {
           if (!map) continue;
           for (const k of Object.keys(map)) {
             if (k.startsWith(prefix)) {
@@ -227,6 +252,54 @@ class QuickTodo {
           }
         }
         if (changed) this.meta.save(240);
+      }
+      this.emit();
+      this.scheduleCommit(900);
+      return true;
+    }
+    if (o.kind === 'set-status') {
+      const listName = String(o.listName || '');
+      const list = this.state.lists.find((l) => l.name === listName) || this.state.lists[o.list | 0];
+      const text = String(o.text || '');
+      const nextStatus = o.status;
+      if (!list || !text || !['open', 'done', 'wontdo'].includes(nextStatus)) return false;
+      let itemIndex = Number(o.itemIndex);
+      const matchItem = (it) => it && it.text === text
+        && (o.done === undefined || !!it.done === !!o.done)
+        && (o.wontDo === undefined || !!it.wontDo === !!o.wontDo);
+      if (!Number.isInteger(itemIndex) || itemIndex < 0 || !matchItem(list.items[itemIndex])) {
+        itemIndex = list.items.findIndex(matchItem);
+      }
+      if (itemIndex < 0) return false;
+      const cur = list.items[itemIndex];
+      const prevStatus = itemStatus(cur);
+      if (prevStatus === nextStatus) return true;
+      const snap = structuredClone(cur);
+      const nextItem = { ...snap, done: nextStatus === 'done' };
+      if (nextStatus === 'wontdo') nextItem.wontDo = true;
+      else delete nextItem.wontDo;
+      this.pending.push({
+        kind: 'set-status', listName: list.name, list: o.list | 0, itemIndex,
+        text, done: !!cur.done, wontDo: !!cur.wontDo, status: nextStatus,
+      });
+      const wontDoMap = this.wontDoMap();
+      if (wontDoMap) {
+        const k = metaKey(list.name, text);
+        if (nextStatus === 'wontdo') {
+          wontDoMap[k] = true;
+          this.meta.save(240);
+        } else if (wontDoMap[k] && !list.items.some((x, i) => i !== itemIndex && x.text === text && x.wontDo)) {
+          delete wontDoMap[k];
+          this.meta.save(240);
+        }
+      }
+      if (this.onEvent) {
+        try {
+          if (prevStatus === 'done' && nextStatus !== 'done') this.onEvent({ kind: 'uncompleted', listName: list.name, item: snap });
+          if (prevStatus === 'wontdo' && nextStatus !== 'wontdo') this.onEvent({ kind: 'unwontdo', listName: list.name, item: snap });
+          if (nextStatus === 'done' && prevStatus !== 'done') this.onEvent({ kind: 'completed', listName: list.name, item: nextItem });
+          if (nextStatus === 'wontdo' && prevStatus !== 'wontdo') this.onEvent({ kind: 'wontdo', listName: list.name, item: nextItem });
+        } catch { /* */ }
       }
       this.emit();
       this.scheduleCommit(900);
@@ -244,7 +317,9 @@ class QuickTodo {
         || toIndex < 0 || toIndex >= list.items.length
         || !list.items[fromIndex] || list.items[fromIndex].text !== text
         || list.items[fromIndex].done !== done
-        || list.items[toIndex].done !== done) return false;
+        || !!list.items[fromIndex].wontDo
+        || list.items[toIndex].done !== done
+        || !!list.items[toIndex].wontDo) return false;
       if (fromIndex === toIndex) return true;
       this.pending.push({ kind: 'reorder', listName, list: o.list | 0, fromIndex, toIndex, text, done });
       this.emit();
@@ -256,7 +331,7 @@ class QuickTodo {
       const list = this.state.lists.find((l) => l.name === listName);
       const order = Array.isArray(o.order) ? o.order.map(Number) : null;
       if (!list || !order || !order.length) return false;
-      const openIdx = list.items.map((it, i) => (!it.done ? i : -1)).filter((i) => i >= 0);
+      const openIdx = list.items.map((it, i) => (!isClosed(it) ? i : -1)).filter((i) => i >= 0);
       if (order.length !== openIdx.length) return false;
       const openSet = new Set(openIdx);
       const seen = new Set();
@@ -276,14 +351,15 @@ class QuickTodo {
       const list = this.state.lists.find((l) => l.name === listName);
       if (!list || !Number.isInteger(itemIndex) || itemIndex < 0
         || !list.items[itemIndex] || list.items[itemIndex].text !== text
-        || list.items[itemIndex].done !== !!o.done) return false;
+        || list.items[itemIndex].done !== !!o.done
+        || (o.wontDo !== undefined && !!list.items[itemIndex].wontDo !== !!o.wontDo)) return false;
       const cur = list.items[itemIndex];
       const hasNote = Object.prototype.hasOwnProperty.call(o, 'note');
       const hasSub = Object.prototype.hasOwnProperty.call(o, 'subtasks');
       if (!hasNote && !hasSub) return true;
       const note = hasNote ? cleanNote(o.note) : cleanNote(cur.note);
       const subtasks = hasSub ? cleanSubtasks(o.subtasks) : cleanSubtasks(cur.subtasks);
-      const op = { kind: 'set-details', listName, list: o.list | 0, itemIndex, text, done: !!o.done, note, subtasks };
+      const op = { kind: 'set-details', listName, list: o.list | 0, itemIndex, text, done: !!o.done, wontDo: !!cur.wontDo, note, subtasks };
       this.pending.push(op);
       const details = this.detailsMap();
       if (details) {
@@ -300,6 +376,8 @@ class QuickTodo {
       }
       if (this.onEvent && cur.done) {
         try { this.onEvent({ kind: 'updated-done', listName, oldText: text, item: { ...cur, note, subtasks } }); } catch { /* */ }
+      } else if (this.onEvent && cur.wontDo) {
+        try { this.onEvent({ kind: 'updated-wontdo', listName, oldText: text, item: { ...cur, note, subtasks } }); } catch { /* */ }
       }
       this.emit();
       this.scheduleCommit(900);
@@ -312,11 +390,12 @@ class QuickTodo {
       const list = this.state.lists.find((l) => l.name === listName);
       if (!list || !Number.isInteger(itemIndex) || itemIndex < 0
         || !list.items[itemIndex] || list.items[itemIndex].text !== text
-        || list.items[itemIndex].done !== !!o.done) return false;
+        || list.items[itemIndex].done !== !!o.done
+        || (o.wontDo !== undefined && !!list.items[itemIndex].wontDo !== !!o.wontDo)) return false;
       const due = cleanDue(o.due);
       if (o.due != null && o.due !== '' && !due) return false;
       if ((list.items[itemIndex].due || null) === due) return true;
-      this.pending.push({ kind: 'set-due', listName, list: o.list | 0, itemIndex, text, done: !!o.done, due });
+      this.pending.push({ kind: 'set-due', listName, list: o.list | 0, itemIndex, text, done: !!o.done, wontDo: !!list.items[itemIndex].wontDo, due });
       const dates = this.datesMap();
       if (dates) {
         const k = metaKey(listName, text);
@@ -336,16 +415,20 @@ class QuickTodo {
       const list = this.state.lists.find((l) => l.name === listName);
       if (!list || !Number.isInteger(itemIndex) || itemIndex < 0
         || !list.items[itemIndex] || list.items[itemIndex].text !== oldText
-        || list.items[itemIndex].done !== !!o.done || !newText || /[\r\n]/.test(newText)) return false;
+        || list.items[itemIndex].done !== !!o.done
+        || (o.wontDo !== undefined && !!list.items[itemIndex].wontDo !== !!o.wontDo)
+        || !newText || /[\r\n]/.test(newText)) return false;
       const hasDue = Object.prototype.hasOwnProperty.call(o, 'due');
       const due = hasDue ? cleanDue(o.due) : undefined;
       if (hasDue && o.due != null && o.due !== '' && !due) return false;
       if (oldText === newText && (!hasDue || (list.items[itemIndex].due || null) === due)) return true;
-      const op = { kind: 'edit', listName, list: o.list | 0, itemIndex, text: oldText, done: !!o.done, newText };
+      const curWontDo = !!list.items[itemIndex].wontDo;
+      const op = { kind: 'edit', listName, list: o.list | 0, itemIndex, text: oldText, done: !!o.done, wontDo: curWontDo, newText };
       if (hasDue) op.due = due;
       this.pending.push(op);
       const dates = this.datesMap();
       const details = this.detailsMap();
+      const wontDoMap = this.wontDoMap();
       if (dates) {
         const oldK = metaKey(listName, oldText);
         const newK = metaKey(listName, newText);
@@ -358,10 +441,16 @@ class QuickTodo {
           details[newK] = details[oldK];
           delete details[oldK];
         }
+        if (wontDoMap && oldK !== newK) {
+          if (curWontDo) wontDoMap[newK] = true;
+          if (wontDoMap[oldK] && !list.items.some((x, i) => i !== itemIndex && x.text === oldText && x.wontDo)) delete wontDoMap[oldK];
+        }
         this.meta.save(240);
       }
       if (this.onEvent && list.items[itemIndex].done) {
         try { this.onEvent({ kind: 'updated-done', listName, oldText, item: { ...list.items[itemIndex], text: newText, ...(hasDue ? { due } : {}) } }); } catch { /* */ }
+      } else if (this.onEvent && curWontDo) {
+        try { this.onEvent({ kind: 'updated-wontdo', listName, oldText, item: { ...list.items[itemIndex], text: newText, ...(hasDue ? { due } : {}) } }); } catch { /* */ }
       }
       this.emit();
       this.scheduleCommit(900);
@@ -379,7 +468,8 @@ class QuickTodo {
       const targetList = this.state.lists.find((x) => x.name === listNameVal) || this.state.lists[o.list | 0];
       if (targetList && Array.isArray(targetList.items)) {
         const matchDone = o.kind === 'toggle' ? !o.done : !!o.done;
-        const found = targetList.items.find((x) => x && x.text === textVal && !!x.done === matchDone);
+        const found = targetList.items.find((x) => x && x.text === textVal && !!x.done === matchDone
+          && (o.wontDo === undefined ? true : !!x.wontDo === !!o.wontDo));
         if (found) {
           const kind = o.kind === 'delete' ? 'deleted' : (o.done ? 'completed' : 'uncompleted');
           try { this.onEvent({ kind, listName: targetList.name, item: structuredClone(found) }); } catch { /* */ }
@@ -387,12 +477,14 @@ class QuickTodo {
       }
     }
     const queued = { kind: o.kind, list: o.list | 0, listName: listNameVal, text: textVal, done: !!o.done };
+    if (o.wontDo !== undefined) queued.wontDo = !!o.wontDo;
     if (due) queued.due = due;
     if (note) queued.note = note;
     if (subtasks.length) queued.subtasks = subtasks;
     this.pending.push(queued);
     const dates = this.datesMap();
     const details = this.detailsMap();
+    const wontDoMap = this.wontDoMap();
     if (dates) {
       const targetList = this.state.lists.find((x) => x.name === listNameVal) || this.state.lists[o.list | 0];
       const ln = (targetList && targetList.name) || listNameVal;
@@ -420,7 +512,11 @@ class QuickTodo {
           let dirty = false;
           if (dates[k]) { delete dates[k]; dirty = true; }
           if (details && details[k]) { delete details[k]; dirty = true; }
+          if (wontDoMap && wontDoMap[k]) { delete wontDoMap[k]; dirty = true; }
           if (dirty) this.meta.save(240);
+        } else if (wontDoMap && wontDoMap[k] && o.wontDo) {
+          const otherWontDo = targetList.items.filter((x) => x.text === textVal && x.wontDo).length;
+          if (otherWontDo <= 1) { delete wontDoMap[k]; this.meta.save(240); }
         }
       }
     }
@@ -465,7 +561,7 @@ class QuickTodo {
       const d = this.readRaw();
       applyOps(d, ops);
       try { fs.copyFileSync(this.file, this.file + '.bak'); } catch { /* first save */ }
-      const tmp = this.file + '.glide.tmp';
+      const tmp = this.file + '.loom.tmp';
       fs.writeFileSync(tmp, JSON.stringify(d), 'utf8');
       fs.renameSync(tmp, this.file);
       this.disk = { found: true, ...normalize(d, this.metaMaps()) };
@@ -501,11 +597,13 @@ class QuickTodo {
 function normalize(d, meta = null) {
   const dates = meta && meta.dates ? meta.dates : null;
   const details = meta && meta.details ? meta.details : null;
+  const wontDoMap = meta && meta.wontDo ? meta.wontDo : null;
   const lists = (Array.isArray(d && d.lists) ? d.lists : []).map((l) => {
     const name = String((l && l.name) || 'List');
-    const items = (Array.isArray(l && l.items) ? l.items : [])
-      .filter((it) => it && typeof it.text === 'string' && it.text.trim())
-      .map((it) => {
+    const rawItems = (Array.isArray(l && l.items) ? l.items : [])
+      .filter((it) => it && typeof it.text === 'string' && it.text.trim());
+    const explicitWontDoTexts = new Set(rawItems.filter((it) => !it.done && it.wontDo === true).map((it) => it.text));
+    const items = rawItems.map((it) => {
         const k = metaKey(name, it.text);
         const directDue = cleanDue(it.due);
         const fallbackDue = !directDue && dates ? cleanDue(dates[k]) : null;
@@ -515,7 +613,12 @@ function normalize(d, meta = null) {
         const note = directNote || (det ? cleanNote(det.note) : '');
         const directSub = cleanSubtasks(it.subtasks);
         const subtasks = directSub.length ? directSub : (det ? cleanSubtasks(det.subtasks) : []);
-        const out = { text: it.text, done: !!it.done };
+        const done = !!it.done;
+        const hasWontDo = Object.prototype.hasOwnProperty.call(it, 'wontDo');
+        const allowFallback = !explicitWontDoTexts.has(it.text);
+        const wontDo = done ? false : (hasWontDo ? !!it.wontDo : (allowFallback && !!(wontDoMap && wontDoMap[k])));
+        const out = { text: it.text, done };
+        if (wontDo) out.wontDo = true;
         if (due) out.due = due;
         if (note) out.note = note;
         if (subtasks.length) out.subtasks = subtasks;
@@ -530,6 +633,8 @@ function normalize(d, meta = null) {
 // Applies sidebar edits to QuickTodo's own data shape (unknown fields are kept untouched).
 function applyOps(d, ops) {
   if (!d || !Array.isArray(d.lists)) return d;
+  const matchesState = (it, o) => it && it.text === o.text && !!it.done === !!o.done
+    && (o.wontDo === undefined || !!it.wontDo === !!o.wontDo);
   for (const o of ops) {
     if (o.kind === 'create-list') {
       if (!d.lists.some((l) => l && String(l.name).toLocaleLowerCase() === o.listName.toLocaleLowerCase())) {
@@ -551,10 +656,9 @@ function applyOps(d, ops) {
       if (!source || !target || source === target || !Array.isArray(source.items)) continue;
       if (!Array.isArray(target.items)) target.items = [];
       if (target.items.some((it) => it && it.text === o.newText)) continue;
-      const matches = (it) => it && it.text === o.text && !!it.done === o.done;
       let index = o.itemIndex;
-      if (!matches(source.items[index])) {
-        const found = source.items.map((it, i) => matches(it) ? i : -1).filter((i) => i >= 0);
+      if (!matchesState(source.items[index], o)) {
+        const found = source.items.map((it, i) => matchesState(it, o) ? i : -1).filter((i) => i >= 0);
         index = found.length === 1 ? found[0] : -1;
       }
       if (index < 0) continue;
@@ -564,13 +668,14 @@ function applyOps(d, ops) {
         if (o.due) item.due = o.due;
         else delete item.due;
       }
-      if (item.done) target.items.push(item);
+      if (isClosed(item)) target.items.push(item);
       else target.items.unshift(item);
+      target.items = partitionItems(target.items);
       continue;
     }
     let l = d.lists[o.list];
     if (!l || (o.listName && l.name !== o.listName)) l = d.lists.find((x) => x && x.name === o.listName) || l;
-    if (!l || ((o.kind === 'edit' || o.kind === 'set-due' || o.kind === 'set-details' || o.kind === 'reorder' || o.kind === 'set-order') && l.name !== o.listName)) continue;
+    if (!l || ((o.kind === 'edit' || o.kind === 'set-due' || o.kind === 'set-details' || o.kind === 'set-status' || o.kind === 'reorder' || o.kind === 'set-order') && l.name !== o.listName)) continue;
     if (!Array.isArray(l.items)) l.items = [];
     if (o.kind === 'add') {
       const item = { text: o.text, done: false };
@@ -578,8 +683,28 @@ function applyOps(d, ops) {
       if (o.note) item.note = o.note;
       if (o.subtasks && o.subtasks.length) item.subtasks = o.subtasks;
       l.items.unshift(item); // QuickTodo adds at the top too
+    } else if (o.kind === 'set-status') {
+      let index = o.itemIndex;
+      if (!matchesState(l.items[index], o)) {
+        const found = l.items.map((it, i) => matchesState(it, o) ? i : -1).filter((i) => i >= 0);
+        index = found.length === 1 ? found[0] : -1;
+      }
+      if (index >= 0) {
+        const it = l.items[index];
+        if (o.status === 'done') {
+          it.done = true;
+          delete it.wontDo;
+        } else if (o.status === 'wontdo') {
+          it.done = false;
+          it.wontDo = true;
+        } else {
+          it.done = false;
+          delete it.wontDo;
+        }
+        l.items = partitionItems(l.items);
+      }
     } else if (o.kind === 'reorder') {
-      const matches = (it) => it && it.text === o.text && !!it.done === o.done;
+      const matches = (it) => it && it.text === o.text && !!it.done === o.done && !it.wontDo;
       let index = o.fromIndex;
       if (!matches(l.items[index])) {
         const found = l.items.map((it, i) => matches(it) ? i : -1).filter((i) => i >= 0);
@@ -589,20 +714,19 @@ function applyOps(d, ops) {
         const [item] = l.items.splice(index, 1);
         const target = Math.max(0, Math.min(l.items.length, o.toIndex));
         l.items.splice(target, 0, item);
-        l.items = [...l.items.filter((x) => !x.done), ...l.items.filter((x) => x.done)];
+        l.items = partitionItems(l.items);
       }
     } else if (o.kind === 'set-order') {
-      const openCount = l.items.filter((x) => x && !x.done).length;
-      if (Array.isArray(o.order) && o.order.length === openCount && o.order.every((i) => l.items[i] && !l.items[i].done)) {
+      const openCount = l.items.filter((x) => x && !isClosed(x)).length;
+      if (Array.isArray(o.order) && o.order.length === openCount && o.order.every((i) => l.items[i] && !isClosed(l.items[i]))) {
         const orderedOpen = o.order.map((i) => l.items[i]);
-        const doneItems = l.items.filter((x) => x && x.done);
-        l.items = [...orderedOpen, ...doneItems];
+        const closedItems = l.items.filter((x) => x && isClosed(x));
+        l.items = [...orderedOpen, ...closedItems];
       }
     } else if (o.kind === 'set-details') {
-      const matches = (it) => it && it.text === o.text && !!it.done === o.done;
       let index = o.itemIndex;
-      if (!matches(l.items[index])) {
-        const found = l.items.map((it, i) => matches(it) ? i : -1).filter((i) => i >= 0);
+      if (!matchesState(l.items[index], o)) {
+        const found = l.items.map((it, i) => matchesState(it, o) ? i : -1).filter((i) => i >= 0);
         index = found.length === 1 ? found[0] : -1;
       }
       if (index >= 0) {
@@ -612,10 +736,9 @@ function applyOps(d, ops) {
         if (subtasks.length) l.items[index].subtasks = subtasks; else delete l.items[index].subtasks;
       }
     } else if (o.kind === 'set-due') {
-      const matches = (it) => it && it.text === o.text && !!it.done === o.done;
       let index = o.itemIndex;
-      if (!matches(l.items[index])) {
-        const found = l.items.map((it, i) => matches(it) ? i : -1).filter((i) => i >= 0);
+      if (!matchesState(l.items[index], o)) {
+        const found = l.items.map((it, i) => matchesState(it, o) ? i : -1).filter((i) => i >= 0);
         index = found.length === 1 ? found[0] : -1;
       }
       if (index >= 0) {
@@ -623,12 +746,11 @@ function applyOps(d, ops) {
         else delete l.items[index].due;
       }
     } else if (o.kind === 'edit') {
-      const matches = (it) => it && it.text === o.text && !!it.done === o.done;
       // QuickTodo can save/reorder between the optimistic update and commit. If the
       // index moved, only fall back when the original item is unambiguous.
       let index = o.itemIndex;
-      if (!matches(l.items[index])) {
-        const found = l.items.map((it, i) => matches(it) ? i : -1).filter((i) => i >= 0);
+      if (!matchesState(l.items[index], o)) {
+        const found = l.items.map((it, i) => matchesState(it, o) ? i : -1).filter((i) => i >= 0);
         index = found.length === 1 ? found[0] : -1;
       }
       if (index >= 0) {
@@ -639,12 +761,15 @@ function applyOps(d, ops) {
         }
       }
     } else if (o.kind === 'toggle') {
-      const it = l.items.find((x) => x && x.text === o.text && !!x.done === !o.done);
-      if (it) it.done = o.done;
-      // QuickTodo keeps open items above done ones
-      l.items = [...l.items.filter((x) => !x.done), ...l.items.filter((x) => x.done)];
+      const it = l.items.find((x) => x && x.text === o.text && !!x.done === !o.done && !x.wontDo);
+      if (it) {
+        it.done = o.done;
+        delete it.wontDo;
+      }
+      // QuickTodo keeps open items above closed ones
+      l.items = partitionItems(l.items);
     } else if (o.kind === 'delete') {
-      const i = l.items.findIndex((x) => x && x.text === o.text && !!x.done === o.done);
+      const i = l.items.findIndex((x) => matchesState(x, o));
       if (i >= 0) l.items.splice(i, 1);
     }
   }

@@ -1,13 +1,13 @@
-# Copies the images in Glide's clipboard history to a folder (default: Downloads\Glide Clipboard <date>).
+# Copies the images in Loom's clipboard history to a folder (default: Downloads\Loom Clipboard <date>).
 # Read-only on the history: nothing is removed or changed.
 #   powershell -ExecutionPolicy Bypass -File scripts\export-clipboard-images.ps1 [-List] [-Since '2026-10-18 01:26'] [-Dest <folder>] [-Log <file>]
-# Run it from a regular terminal. Started from inside a packaged (MSIX / Store) app, %APPDATA%\Glide
+# Run it from a regular terminal. Started from inside a packaged (MSIX / Store) app, %APPDATA%\Loom
 # may resolve to that app's private copy instead of the real history (see install.ps1).
 param([switch]$List, [string]$Since, [string]$Dest, [string]$Log)
 $ErrorActionPreference = 'Stop'
 function Say([string]$m) { Write-Host $m; if ($Log) { Add-Content -Path $Log -Value $m -Encoding UTF8 } }
 try {
-  $data = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Glide'
+  $data = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Loom'
   $json = Get-Content (Join-Path $data 'clipboard.json') -Raw -Encoding UTF8 | ConvertFrom-Json
   $items = @($json.items)
   $images = @($items | Where-Object { $_.type -eq 'image' })
@@ -26,7 +26,7 @@ try {
   }
   if (-not $Dest) {
     $downloads = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
-    $Dest = Join-Path $downloads ('Glide Clipboard ' + (Get-Date -Format 'yyyy-MM-dd HH-mm'))
+    $Dest = Join-Path $downloads ('Loom Clipboard ' + (Get-Date -Format 'yyyy-MM-dd HH-mm'))
   }
   New-Item -ItemType Directory -Force $Dest | Out-Null
   $n = 0; $missing = 0

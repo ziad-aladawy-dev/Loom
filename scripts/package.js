@@ -1,4 +1,4 @@
-// Builds the renderer and packages Glide into out/Glide-win32-x64.
+// Builds the renderer and packages Loom into out/Loom-win32-x64.
 const { execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -20,8 +20,8 @@ const ROOT = path.join(__dirname, '..');
     overwrite: true,
     platform: 'win32',
     arch: 'x64',
-    name: 'Glide',
-    executableName: 'Glide',
+    name: 'Loom',
+    executableName: 'Loom',
     appVersion: require(path.join(ROOT, 'package.json')).version,
     icon: path.join(ROOT, 'assets', 'icon.ico'),
     asar: { unpack: '{**/*.node,**/helper/*.exe}' },
@@ -33,7 +33,7 @@ const ROOT = path.join(__dirname, '..');
       if (top === 'node_modules') return !(p === '/node_modules' || keepModules.test(p) || p === '/node_modules/@koromix');
       return false;
     },
-    win32metadata: { CompanyName: 'Leon Lin', FileDescription: 'Glide', ProductName: 'Glide', InternalName: 'Glide' },
+    win32metadata: { CompanyName: 'Loom', FileDescription: 'Loom', ProductName: 'Loom', InternalName: 'Loom' },
   });
   console.log('› done:', out.join(', '));
   const unpacked = path.join(out[0], 'resources', 'app.asar.unpacked');
