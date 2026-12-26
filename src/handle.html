@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Glide Handle</title>
+    <style>
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        font-family: 'Geist Variable', 'Segoe UI Variable Text', system-ui, -apple-system, sans-serif;
+        user-select: none;
+        -webkit-font-smoothing: antialiased;
+      }
+      #bsvg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        pointer-events: none;
+      }
+      #bcontent {
+        position: absolute;
+        top: 0;
+        left: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        line-height: 1;
+        pointer-events: none;
+        will-change: transform, opacity;
+      }
+      #btime {
+        font-size: 13.5px;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        font-variant-numeric: tabular-nums;
+      }
+      #bsub {
+        font-size: 8px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        opacity: 0.58;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="pill"><div id="fill"></div></div>
+    <svg id="bsvg" aria-hidden="true">
+      <defs>
+        <clipPath id="bclip">
+          <path id="bclip-path" />
+        </clipPath>
+        <filter id="bshadow" x="-50%" y="-30%" width="200%" height="160%">
+          <feDropShadow dx="0" dy="3" stdDeviation="5.5" flood-color="#000000" flood-opacity="0.38" />
+        </filter>
+      </defs>
+      <g id="bgroup" filter="url(#bshadow)">
+        <path id="bbody" />
+        <g clip-path="url(#bclip)">
+          <path id="bliquid" />
+        </g>
+        <path id="bstroke" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <path id="bripple" fill="none" stroke-linecap="round" opacity="0" />
+    </svg>
+    <div id="bcontent">
+      <div id="btime">25:00</div>
+      <div id="bsub">FOCUS</div>
+    </div>
+    <script type="module" src="./handle/main.js"></script>
+  </body>
+</html>
